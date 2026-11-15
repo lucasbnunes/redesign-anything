@@ -5,6 +5,56 @@
  * point and must not depend on internal file paths.
  */
 
+export type {
+	BoundingRect,
+	BrowserOperation,
+	BrowserResult,
+	CaptureScreenshotParams,
+	CaptureScreenshotResult,
+	ComputedStyleEntry,
+	DomNode,
+	GetComputedStylesParams,
+	GetComputedStylesResult,
+	InspectDomParams,
+	InspectDomResult,
+	ListTabsParams,
+	ListTabsResult,
+	ScreenshotResult,
+	TabDescriptor,
+	TabId,
+} from "./browser.js";
+export {
+	BoundingRectSchema,
+	BROWSER_OPERATIONS,
+	BrowserOperationSchema,
+	BrowserRequestIdSchema,
+	BrowserResultSchema,
+	CaptureScreenshotParamsSchema,
+	CaptureScreenshotResultSchema,
+	ComputedStyleEntrySchema,
+	CssSelectorSchema,
+	countDomNodes,
+	DEFAULT_COMPUTED_STYLE_PROPERTIES,
+	DEFAULT_MAX_DOM_DEPTH,
+	DomNodeSchema,
+	GetComputedStylesParamsSchema,
+	GetComputedStylesResultSchema,
+	InspectDomParamsSchema,
+	InspectDomResultSchema,
+	ListTabsParamsSchema,
+	ListTabsResultSchema,
+	MAX_COMPUTED_STYLE_MATCHES,
+	MAX_COMPUTED_STYLE_PROPERTIES,
+	MAX_DOM_DEPTH,
+	MAX_DOM_NODES,
+	MAX_SELECTOR_LENGTH,
+	MAX_TEXT_PREVIEW_LENGTH,
+	PNG_BASE64_PREFIX,
+	PngBase64Schema,
+	ScreenshotResultSchema,
+	TabDescriptorSchema,
+	TabIdSchema,
+} from "./browser.js";
 export type { CssPatch, CssPatchResult } from "./css-patch.js";
 export {
 	applyCssPatch,
@@ -21,6 +71,10 @@ export {
 	selectActiveRules,
 } from "./priority.js";
 export type {
+	BrowserErrorResponseMessage,
+	BrowserRequestMessage,
+	BrowserResponseMessage,
+	BrowserSuccessResponseMessage,
 	ExtensionHelloMessage,
 	ExtensionMessage,
 	FollowerHelloMessage,
@@ -41,6 +95,10 @@ export type {
 	WebSocketMessage,
 } from "./rpc.js";
 export {
+	BrowserErrorResponseMessageSchema,
+	BrowserRequestMessageSchema,
+	BrowserResponseMessageSchema,
+	BrowserSuccessResponseMessageSchema,
 	ExtensionHelloMessageSchema,
 	ExtensionMessageSchema,
 	FollowerHelloMessageSchema,
@@ -56,6 +114,7 @@ export {
 	RpcRequestSchema,
 	RpcResponseSchema,
 	RpcSuccessResponseSchema,
+	RULE_OPERATIONS,
 	RuleRequestMessageSchema,
 	RuleSummariesMessageSchema,
 	RuleSummarySchema,

@@ -1,4 +1,13 @@
 import { z } from "zod";
+import {
+	BROWSER_OPERATIONS,
+	BrowserRequestIdSchema,
+	BrowserResultSchema,
+	CaptureScreenshotParamsSchema,
+	GetComputedStylesParamsSchema,
+	InspectDomParamsSchema,
+	ListTabsParamsSchema,
+} from "./browser.js";
 import { StyleRuleSchema } from "./schemas.js";
 import type { RuleSummary } from "./sync.js";
 
@@ -14,6 +23,17 @@ export const PROTOCOL_VERSION = 1;
  * The only accepted protocol version.
  */
 export const ProtocolVersionSchema = z.literal(PROTOCOL_VERSION);
+
+/**
+ * A structured RPC error.
+ */
+export const RpcErrorSchema = z.object({
+	code: z.string().min(1),
+	message: z.string(),
+	details: z.unknown().optional(),
+});
+
+export type RpcError = z.infer<typeof RpcErrorSchema>;
 
 /**
  * A handshake summary for one rule, matching {@link RuleSummary}.
@@ -127,6 +147,94 @@ export const ProtocolErrorMessageSchema = z.object({
 
 export type ProtocolErrorMessage = z.infer<typeof ProtocolErrorMessageSchema>;
 
+/**
+ * A leader-to-extension request for one browser operation.
+ *
+ * The request is versioned like every other message; `requestId` is unique per
+ * in-flight call so concurrent responses stay correlated. `params` uses the
+ * operation-specific schema for its `operation` value.
+ */
+export const BrowserRequestMessageSchema = z.discriminatedUnion("operation", [
+	z.object({
+		protocolVersion: ProtocolVersionSchema,
+		type: z.literal("browser-request"),
+		requestId: BrowserRequestIdSchema,
+		operation: z.literal("list_tabs"),
+		params: ListTabsParamsSchema,
+	}),
+	z.object({
+		protocolVersion: ProtocolVersionSchema,
+		type: z.literal("browser-request"),
+		requestId: BrowserRequestIdSchema,
+		operation: z.literal("inspect_dom"),
+		params: InspectDomParamsSchema,
+	}),
+	z.object({
+		protocolVersion: ProtocolVersionSchema,
+		type: z.literal("browser-request"),
+		requestId: BrowserRequestIdSchema,
+		operation: z.literal("get_computed_styles"),
+		params: GetComputedStylesParamsSchema,
+	}),
+	z.object({
+		protocolVersion: ProtocolVersionSchema,
+		type: z.literal("browser-request"),
+		requestId: BrowserRequestIdSchema,
+		operation: z.literal("capture_screenshot"),
+		params: CaptureScreenshotParamsSchema,
+	}),
+]);
+
+export type BrowserRequestMessage = z.infer<typeof BrowserRequestMessageSchema>;
+
+/**
+ * A successful extension-to-leader browser response.
+ *
+ * Repeats the request's `requestId` and carries the operation-specific result
+ * tagged with the same operation.
+ */
+export const BrowserSuccessResponseMessageSchema = z.object({
+	protocolVersion: ProtocolVersionSchema,
+	type: z.literal("browser-response"),
+	requestId: BrowserRequestIdSchema,
+	ok: z.literal(true),
+	result: BrowserResultSchema,
+});
+
+export type BrowserSuccessResponseMessage = z.infer<
+	typeof BrowserSuccessResponseMessageSchema
+>;
+
+/**
+ * A failed extension-to-leader browser response.
+ *
+ * Repeats the request's `requestId` and carries a structured error, so the
+ * leader can reject the pending call without inventing a result.
+ */
+export const BrowserErrorResponseMessageSchema = z.object({
+	protocolVersion: ProtocolVersionSchema,
+	type: z.literal("browser-response"),
+	requestId: BrowserRequestIdSchema,
+	ok: z.literal(false),
+	error: RpcErrorSchema,
+});
+
+export type BrowserErrorResponseMessage = z.infer<
+	typeof BrowserErrorResponseMessageSchema
+>;
+
+/**
+ * Every valid extension-to-leader browser response.
+ */
+export const BrowserResponseMessageSchema = z.discriminatedUnion("ok", [
+	BrowserSuccessResponseMessageSchema,
+	BrowserErrorResponseMessageSchema,
+]);
+
+export type BrowserResponseMessage = z.infer<
+	typeof BrowserResponseMessageSchema
+>;
+
 const SHARED_MESSAGES = [
 	RuleSummariesMessageSchema,
 	RuleRequestMessageSchema,
@@ -143,6 +251,7 @@ const SHARED_MESSAGES = [
 export const ExtensionMessageSchema = z.discriminatedUnion("type", [
 	ExtensionHelloMessageSchema,
 	...SHARED_MESSAGES,
+	BrowserResponseMessageSchema,
 ]);
 
 export type ExtensionMessage = z.infer<typeof ExtensionMessageSchema>;
@@ -169,6 +278,8 @@ export const WebSocketMessageSchema = z.discriminatedUnion("type", [
 	ExtensionHelloMessageSchema,
 	FollowerHelloMessageSchema,
 	...SHARED_MESSAGES,
+	BrowserRequestMessageSchema,
+	BrowserResponseMessageSchema,
 ]);
 
 export type WebSocketMessage = z.infer<typeof WebSocketMessageSchema>;
@@ -176,9 +287,10 @@ export type WebSocketMessage = z.infer<typeof WebSocketMessageSchema>;
 /**
  * Operations accepted by the loopback `/rpc` endpoint.
  *
- * Names match the MCP rule tools so follower forwarding stays one-to-one.
+ * Names match the MCP tools so follower forwarding stays one-to-one; browser
+ * operations are additional variants, not a protocol-version change.
  */
-export const RpcOperationSchema = z.enum([
+export const RULE_OPERATIONS = [
 	"list_rules",
 	"get_rule",
 	"upsert_rule",
@@ -186,6 +298,11 @@ export const RpcOperationSchema = z.enum([
 	"toggle_rule",
 	"delete_rule",
 	"revert_rule",
+] as const;
+
+export const RpcOperationSchema = z.enum([
+	...RULE_OPERATIONS,
+	...BROWSER_OPERATIONS,
 ]);
 
 export type RpcOperation = z.infer<typeof RpcOperationSchema>;
@@ -194,7 +311,7 @@ export type RpcOperation = z.infer<typeof RpcOperationSchema>;
  * A request envelope for the leader's `/rpc` endpoint.
  *
  * Unknown operations fail validation; each operation validates its own
- * `params` payload in the rule service.
+ * `params` payload in the rule or browser service.
  */
 export const RpcRequestSchema = z.object({
 	protocolVersion: ProtocolVersionSchema,
@@ -203,17 +320,6 @@ export const RpcRequestSchema = z.object({
 });
 
 export type RpcRequest = z.infer<typeof RpcRequestSchema>;
-
-/**
- * A structured RPC error.
- */
-export const RpcErrorSchema = z.object({
-	code: z.string().min(1),
-	message: z.string(),
-	details: z.unknown().optional(),
-});
-
-export type RpcError = z.infer<typeof RpcErrorSchema>;
 
 /**
  * A successful RPC response carrying the operation result.

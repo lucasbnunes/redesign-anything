@@ -11,7 +11,7 @@
 		"dist"
 	],
 	"scripts": {
-		"build": "tsc -b",
+		"build": "tsc -b && node scripts/build.mjs",
 		"check": "biome check --write .",
 		"typecheck": "tsc -b",
 		"test": "vitest run --root ../.. --config vitest.config.ts --project mcp-server --passWithNoTests"
@@ -25,7 +25,8 @@
 	},
 	"devDependencies": {
 		"@types/node": "^25.5.0",
-		"@types/ws": "^8.18.2"
+		"@types/ws": "^8.18.2",
+		"esbuild": "^0.28.2"
 	},
 	"exports": {
 		".": {

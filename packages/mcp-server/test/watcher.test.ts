@@ -1,0 +1,307 @@
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { StyleRule } from "@redesign-anything/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { withCssRevision } from "../src/revisions.js";
+import { encodeRuleId, RuleStorage } from "../src/storage.js";
+import { StylesheetWatcher } from "../src/watcher.js";
+import {
+	createTempDir,
+	createTestRule,
+	delay,
+	removeTempDir,
+	waitFor,
+} from "./helpers.js";
+
+const temporaryDirectories: string[] = [];
+const runningWatchers: StylesheetWatcher[] = [];
+
+afterEach(async () => {
+	await Promise.all(runningWatchers.splice(0).map((watcher) => watcher.stop()));
+	await Promise.all(temporaryDirectories.splice(0).map(removeTempDir));
+});
+
+async function temporaryDirectory(prefix: string): Promise<string> {
+	const directory = await createTempDir(prefix);
+	temporaryDirectories.push(directory);
+	return directory;
+}
+
+async function startWatcher(options: {
+	stylesDir: string;
+	lookupRule: (ruleId: string) => StyleRule | undefined;
+	onExternalEdit: (edit: { ruleId: string; css: string }) => void;
+	onExternalDelete?: (ruleId: string) => void;
+}): Promise<StylesheetWatcher> {
+	const watcher = new StylesheetWatcher({
+		...options,
+		debounceMs: 40,
+	});
+	await watcher.start();
+	runningWatchers.push(watcher);
+	return watcher;
+}
+
+describe("StylesheetWatcher", () => {
+	it("reports one genuine external edit with normalized content", async () => {
+		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const rule = createTestRule();
+		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
+		await writeFile(stylesheet, rule.css, "utf8");
+
+		const onExternalEdit = vi.fn();
+		await startWatcher({
+			stylesDir,
+			lookupRule: () => rule,
+			onExternalEdit,
+		});
+
+		await writeFile(stylesheet, "body {\r\n\tcolor: blue;\r\n}", "utf8");
+		await waitFor(() => onExternalEdit.mock.calls.length > 0);
+
+		expect(onExternalEdit).toHaveBeenCalledTimes(1);
+		expect(onExternalEdit).toHaveBeenCalledWith({
+			ruleId: rule.id,
+			css: "body {\n\tcolor: blue;\n}",
+		});
+	});
+
+	it("ignores an event whose content equals the in-memory rule", async () => {
+		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const rule = createTestRule();
+		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
+		await writeFile(stylesheet, rule.css, "utf8");
+
+		const onExternalEdit = vi.fn();
+		await startWatcher({
+			stylesDir,
+			lookupRule: () => rule,
+			onExternalEdit,
+		});
+
+		await writeFile(stylesheet, rule.css, "utf8");
+		await delay(300);
+
+		expect(onExternalEdit).not.toHaveBeenCalled();
+	});
+
+	it("collapses duplicate events into one callback", async () => {
+		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const rule = createTestRule();
+		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
+		await writeFile(stylesheet, rule.css, "utf8");
+
+		const onExternalEdit = vi.fn();
+		await startWatcher({
+			stylesDir,
+			lookupRule: () => rule,
+			onExternalEdit,
+		});
+
+		await writeFile(stylesheet, "body { color: teal; }", "utf8");
+		await delay(5);
+		await writeFile(stylesheet, "body { color: teal; }", "utf8");
+		await waitFor(() => onExternalEdit.mock.calls.length > 0);
+		await delay(200);
+
+		expect(onExternalEdit).toHaveBeenCalledTimes(1);
+	});
+
+	it("suppresses internal storage commits and still reports later external edits", async () => {
+		const dataDir = await temporaryDirectory("redesign-watch-");
+		const storage = await RuleStorage.open({ dataDir });
+		const rule = createTestRule();
+		const added = await storage.applyMutation((rules) => {
+			const next = new Map(rules);
+			next.set(rule.id, rule);
+			return next;
+		});
+		expect(added.ok).toBe(true);
+
+		const onExternalEdit = vi.fn();
+		const watcher = await startWatcher({
+			stylesDir: storage.stylesDir,
+			lookupRule: (ruleId) => storage.getRule(ruleId),
+			onExternalEdit,
+		});
+		storage.subscribe((changes) => {
+			for (const stylesheet of changes.stylesheets) {
+				watcher.markExpected(stylesheet.path, stylesheet.css);
+			}
+		});
+
+		const updated = await storage.applyMutation((rules) => {
+			const current = rules.get(rule.id);
+			if (current === undefined) {
+				throw new Error("missing rule");
+			}
+			const next = new Map(rules);
+			next.set(
+				rule.id,
+				withCssRevision(current, "body { color: orange; }", { now: 2_000 }),
+			);
+			return next;
+		});
+		expect(updated.ok).toBe(true);
+		await delay(300);
+		expect(onExternalEdit).not.toHaveBeenCalled();
+
+		await writeFile(
+			storage.stylesheetPath(rule.id),
+			"body { color: green; }",
+			"utf8",
+		);
+		await waitFor(() => onExternalEdit.mock.calls.length > 0);
+		expect(onExternalEdit).toHaveBeenCalledTimes(1);
+		expect(onExternalEdit).toHaveBeenCalledWith({
+			ruleId: rule.id,
+			css: "body { color: green; }",
+		});
+	});
+
+	it("does not report a repair write that matches the committed content", async () => {
+		const dataDir = await temporaryDirectory("redesign-watch-");
+		const storage = await RuleStorage.open({ dataDir });
+		const rule = createTestRule();
+		await storage.applyMutation((rules) => {
+			const next = new Map(rules);
+			next.set(rule.id, rule);
+			return next;
+		});
+		await rm(storage.stylesheetPath(rule.id), { force: true });
+
+		const onExternalEdit = vi.fn();
+		await startWatcher({
+			stylesDir: storage.stylesDir,
+			lookupRule: (ruleId) => storage.getRule(ruleId),
+			onExternalEdit,
+		});
+
+		await storage.writeStylesheet(rule.id, rule.css);
+		await delay(300);
+
+		expect(onExternalEdit).not.toHaveBeenCalled();
+	});
+
+	it("commits a genuine edit as exactly one version and one broadcast", async () => {
+		const dataDir = await temporaryDirectory("redesign-watch-");
+		const storage = await RuleStorage.open({ dataDir });
+		const rule = createTestRule();
+		await storage.applyMutation((rules) => {
+			const next = new Map(rules);
+			next.set(rule.id, rule);
+			return next;
+		});
+		const broadcasts = vi.fn();
+		storage.subscribe(broadcasts);
+
+		const watcher = await startWatcher({
+			stylesDir: storage.stylesDir,
+			lookupRule: (ruleId) => storage.getRule(ruleId),
+			onExternalEdit: async (edit) => {
+				await storage.applyMutation((rules) => {
+					const current = rules.get(edit.ruleId);
+					if (current === undefined) {
+						throw new Error("missing rule");
+					}
+					const next = new Map(rules);
+					next.set(
+						edit.ruleId,
+						withCssRevision(current, edit.css, {
+							now: 5_000,
+							summary: "External edit",
+						}),
+					);
+					return next;
+				});
+			},
+		});
+		storage.subscribe((changes) => {
+			for (const stylesheet of changes.stylesheets) {
+				watcher.markExpected(stylesheet.path, stylesheet.css);
+			}
+		});
+
+		const stylesheet = storage.stylesheetPath(rule.id);
+		await writeFile(stylesheet, "body { color: navy; }", "utf8");
+		await delay(5);
+		await writeFile(stylesheet, "body { color: navy; }", "utf8");
+		await waitFor(() => storage.getRule(rule.id)?.version === 2);
+		await delay(300);
+
+		const updated = storage.getRule(rule.id);
+		expect(updated?.version).toBe(2);
+		expect(updated?.css).toBe("body { color: navy; }");
+		expect(updated?.revisions.at(-1)).toEqual({
+			version: 2,
+			createdAt: 5_000,
+			summary: "External edit",
+		});
+		expect(broadcasts).toHaveBeenCalledTimes(1);
+		expect(await storage.readHistorySnapshot(rule.id, 2)).toBe(
+			"body { color: navy; }",
+		);
+	});
+
+	it("reports an external stylesheet deletion once", async () => {
+		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const rule = createTestRule();
+		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
+		await writeFile(stylesheet, rule.css, "utf8");
+
+		const onExternalEdit = vi.fn();
+		const onExternalDelete = vi.fn();
+		await startWatcher({
+			stylesDir,
+			lookupRule: () => rule,
+			onExternalEdit,
+			onExternalDelete,
+		});
+
+		await rm(stylesheet);
+		await waitFor(() => onExternalDelete.mock.calls.length > 0);
+		await delay(200);
+
+		expect(onExternalDelete).toHaveBeenCalledTimes(1);
+		expect(onExternalDelete).toHaveBeenCalledWith(rule.id);
+		expect(onExternalEdit).not.toHaveBeenCalled();
+	});
+
+	it("ignores an expected internal stylesheet deletion", async () => {
+		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const rule = createTestRule();
+		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
+		await writeFile(stylesheet, rule.css, "utf8");
+
+		const onExternalDelete = vi.fn();
+		const watcher = await startWatcher({
+			stylesDir,
+			lookupRule: () => rule,
+			onExternalEdit: vi.fn(),
+			onExternalDelete,
+		});
+
+		watcher.markExpected(stylesheet, null);
+		await rm(stylesheet);
+		await delay(300);
+
+		expect(onExternalDelete).not.toHaveBeenCalled();
+	});
+
+	it("ignores stylesheets for unknown rule IDs", async () => {
+		const stylesDir = await temporaryDirectory("redesign-watch-");
+		await mkdir(stylesDir, { recursive: true });
+
+		const onExternalEdit = vi.fn();
+		await startWatcher({
+			stylesDir,
+			lookupRule: () => undefined,
+			onExternalEdit,
+		});
+
+		await writeFile(join(stylesDir, "not-a-rule.css"), "body {}", "utf8");
+		await delay(300);
+
+		expect(onExternalEdit).not.toHaveBeenCalled();
+	});
+});

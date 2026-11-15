@@ -13,10 +13,10 @@
 
 ## 3. Durable storage, history, watcher, and CLI
 
-- [ ] 3.1 Implement `storage.ts` with the versioned JSON index, encoded per-rule file paths, single-writer queue, staged atomic writes, rollback, and startup recovery; pass temporary-directory tests for restart persistence, tombstones, derived-file repair, malformed records, and injected write failures without broadcast or partial committed state.
-- [ ] 3.2 Implement CSS revision snapshot creation, lookup, and newest-20 pruning in the storage/rule service; pass tests proving create/update/patch/revert snapshots and metadata remain aligned after more than 20 CSS revisions.
-- [ ] 3.3 Implement `watcher.ts` with per-file 200 ms debounce, expected-write suppression, exact content comparison, and queued external-edit mutations; pass real-filesystem tests for a genuine external edit, duplicate/identical events, internal writes, deletion, and no duplicate version or broadcast.
-- [ ] 3.4 Implement `index.ts` argument/environment resolution and executable startup with default, environment, and CLI-selected data directories; pass CLI tests for precedence and startup failures, then verify the built package starts against a temporary `--data-dir` and creates the expected storage layout.
+- [x] 3.1 Implement `storage.ts` with the versioned JSON index, encoded per-rule file paths, single-writer queue, staged atomic writes, rollback, and startup recovery; pass temporary-directory tests for restart persistence, tombstones, derived-file repair, malformed records, and injected write failures without broadcast or partial committed state.
+- [x] 3.2 Implement CSS revision snapshot creation, lookup, and newest-20 pruning in the storage/rule service; pass tests proving create/update/patch/revert snapshots and metadata remain aligned after more than 20 CSS revisions.
+- [x] 3.3 Implement `watcher.ts` with per-file 200 ms debounce, expected-write suppression, exact content comparison, and queued external-edit mutations; pass real-filesystem tests for a genuine external edit, duplicate/identical events, internal writes, deletion, and no duplicate version or broadcast.
+- [x] 3.4 Implement `index.ts` argument/environment resolution and executable startup with default, environment, and CLI-selected data directories; pass CLI tests for precedence and startup failures, then verify the built package starts against a temporary `--data-dir` and creates the expected storage layout.
 
 ## 4. Rule application service and MCP tools
 

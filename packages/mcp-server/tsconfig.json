@@ -5,7 +5,11 @@
 		"lib": ["ES2023"],
 		"types": ["node"],
 		"rootDir": "./src",
-		"outDir": "./dist"
+		"outDir": "./dist",
+		"composite": true,
+		"declaration": true,
+		"emitDeclarationOnly": true,
+		"noEmit": false
 	},
 	"include": ["src"],
 	"references": [{ "path": "../shared" }]

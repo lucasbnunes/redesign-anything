@@ -100,7 +100,12 @@ describe("startCli", () => {
 		const dataDir = await temporaryDirectory("redesign-cli-");
 		const stderr = vi.fn();
 
-		const result = await startCli(["--data-dir", dataDir], {}, { stderr });
+		const result = await startCli(
+			["--data-dir", dataDir],
+			{},
+			{ stderr },
+			{ port: 0 },
+		);
 
 		expect(result.exitCode).toBe(0);
 		expect(result.server?.dataDir).toBe(dataDir);
@@ -120,7 +125,12 @@ describe("startCli", () => {
 		await writeFile(dataDir, "file", "utf8");
 		const stderr = vi.fn();
 
-		const result = await startCli(["--data-dir", dataDir], {}, { stderr });
+		const result = await startCli(
+			["--data-dir", dataDir],
+			{},
+			{ stderr },
+			{ port: 0 },
+		);
 
 		expect(result.exitCode).toBe(1);
 		expect(result.server).toBeUndefined();
@@ -129,7 +139,7 @@ describe("startCli", () => {
 
 	it("reports an invalid flag value as a startup failure", async () => {
 		const stderr = vi.fn();
-		const result = await startCli(["--data-dir"], {}, { stderr });
+		const result = await startCli(["--data-dir"], {}, { stderr }, { port: 0 });
 
 		expect(result.exitCode).toBe(1);
 		expect(result.server).toBeUndefined();
@@ -142,15 +152,20 @@ describe("startCli", () => {
 			["--data-dir", dataDir],
 			{},
 			{ stderr: vi.fn() },
-			{ onExternalEdit: externalEdits },
+			{ onExternalEdit: externalEdits, port: 0 },
 		);
 		const server = result.server;
 		expect(server).toBeDefined();
 		if (server === undefined) {
 			return;
 		}
+		const storage = server.storage;
+		expect(storage).toBeDefined();
+		if (storage === undefined) {
+			return;
+		}
 
-		const added = await server.storage.applyMutation((rules) => {
+		const added = await storage.applyMutation((rules) => {
 			const next = new Map(rules);
 			next.set("cli-rule", {
 				id: "cli-rule",
@@ -169,7 +184,7 @@ describe("startCli", () => {
 
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		expect(externalEdits).not.toHaveBeenCalled();
-		await waitFor(() => server.storage.getRule("cli-rule") !== undefined);
+		await waitFor(() => server.storage?.getRule("cli-rule") !== undefined);
 		await server.close();
 	});
 });

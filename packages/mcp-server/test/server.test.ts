@@ -503,26 +503,29 @@ describe("startRuleServer wiring", () => {
 			dataDir,
 			debounceMs: 50,
 			onCommitted,
+			port: 0,
 		});
 		handles.push(handle);
+		const storage = handle.storage;
+		const service = handle.service;
+		expect(storage).toBeDefined();
+		expect(service).toBeDefined();
+		if (storage === undefined || service === undefined) {
+			return;
+		}
 
-		const created = await handle.service.upsertRule(createInput);
+		const created = await service.upsertRule(createInput);
 		expect(created.version).toBe(1);
 		await delay(300);
 
 		const edited = "body { color: green; }";
-		await writeFile(handle.storage.stylesheetPath(created.id), edited, "utf8");
+		await writeFile(storage.stylesheetPath(created.id), edited, "utf8");
 
-		await waitFor(
-			() => handle.storage.getRule(created.id)?.version === 2,
-			3_000,
-		);
-		const updated = handle.storage.getRule(created.id);
+		await waitFor(() => storage.getRule(created.id)?.version === 2, 3_000);
+		const updated = storage.getRule(created.id);
 		expect(updated?.css).toBe(edited);
 		expect(updated?.revisions.at(-1)?.summary).toBe("External stylesheet edit");
-		expect(await handle.storage.readHistorySnapshot(created.id, 2)).toBe(
-			edited,
-		);
+		expect(await storage.readHistorySnapshot(created.id, 2)).toBe(edited);
 		expect(onCommitted).toHaveBeenCalledTimes(2);
 		expect(onCommitted).toHaveBeenLastCalledWith(updated);
 	});

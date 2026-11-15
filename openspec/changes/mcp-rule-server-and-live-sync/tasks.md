@@ -26,10 +26,10 @@
 
 ## 5. Local bridge, failover, and server synchronization
 
-- [ ] 5.1 Implement the loopback HTTP/WebSocket bridge in `bridge.ts` with leader election, `/rpc`, `/ws`, `/follower`, bounded RPC bodies, endpoint validation, and Origin enforcement; pass integration tests for loopback binding, HTTP(S) 403 responses, extension/no-Origin acceptance, unknown paths, malformed RPC, and non-`EADDRINUSE` failures.
-- [ ] 5.2 Implement follower RPC forwarding, persistent follower sockets, reconnect attempts, and jittered active failover; pass multi-process or multi-instance socket tests proving an idle follower survives leader loss, exactly one replacement loads storage/watching, election losers reconnect, and no follower writes disk independently.
-- [ ] 5.3 Implement leader-side WebSocket handshake, summary/transfer negotiation, complete record validation, durable acceptance of extension winners, and committed update broadcasts; pass two-replica tests for changes in both directions, tombstones, equal-time divergence, malformed updates, and no version inflation during synchronization.
-- [ ] 5.4 Add application-level 20-second ping/pong and stale-socket cleanup to the bridge; pass fake-timer tests for idle keep-alive and disconnect behavior, followed by the MCP integration test suite to check watcher, RPC, and failover interactions.
+- [x] 5.1 Implement the loopback HTTP/WebSocket bridge in `bridge.ts` with leader election, `/rpc`, `/ws`, `/follower`, bounded RPC bodies, endpoint validation, and Origin enforcement; pass integration tests for loopback binding, HTTP(S) 403 responses, extension/no-Origin acceptance, unknown paths, malformed RPC, and non-`EADDRINUSE` failures.
+- [x] 5.2 Implement follower RPC forwarding, persistent follower sockets, reconnect attempts, and jittered active failover; pass multi-process or multi-instance socket tests proving an idle follower survives leader loss, exactly one replacement loads storage/watching, election losers reconnect, and no follower writes disk independently.
+- [x] 5.3 Implement leader-side WebSocket handshake, summary/transfer negotiation, complete record validation, durable acceptance of extension winners, and committed update broadcasts; pass two-replica tests for changes in both directions, tombstones, equal-time divergence, malformed updates, and no version inflation during synchronization.
+- [x] 5.4 Add application-level 20-second ping/pong and stale-socket cleanup to the bridge; pass fake-timer tests for idle keep-alive and disconnect behavior, followed by the MCP integration test suite to check watcher, RPC, and failover interactions.
 
 ## 6. Extension background synchronization and lifecycle
 

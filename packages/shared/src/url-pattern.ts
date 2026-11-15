@@ -2,13 +2,13 @@
  * Runtime resolution of the standard `URLPattern` constructor.
  *
  * Chrome provides a native `URLPattern`, and current Node.js versions expose
- * one too. Only when the runtime has no native constructor does this module
- * load `urlpattern-polyfill`, so the matcher never depends on a hand-written
- * approximation of URLPattern semantics.
+ * one too. The polyfill is imported statically because service workers must
+ * not use top-level `await` (MV3 registration fails), and `resolveUrlPattern`
+ * still prefers the native constructor when one exists.
  *
- * The fallback is resolved during module evaluation, before any caller can use
- * the matcher. This keeps `matchesUrl` synchronous for cache restoration and
- * authoritative reconciliation.
+ * The constructor is resolved during module evaluation, before any caller can
+ * use the matcher. This keeps `matchesUrl` synchronous for cache restoration
+ * and authoritative reconciliation.
  */
 
 /** Structural subset of a compiled `URLPattern` that the matcher needs. */
@@ -21,6 +21,8 @@ export interface UrlPatternConstructor {
 	new (input: string): UrlPatternLike;
 }
 
+import { URLPattern as URLPatternPolyfill } from "urlpattern-polyfill";
+
 function nativeConstructor(): UrlPatternConstructor | undefined {
 	const candidate = (globalThis as { URLPattern?: unknown }).URLPattern;
 	return typeof candidate === "function"
@@ -31,14 +33,8 @@ function nativeConstructor(): UrlPatternConstructor | undefined {
 let polyfillConstructor: UrlPatternConstructor | undefined;
 
 if (!nativeConstructor()) {
-	try {
-		const { URLPattern } = await import("urlpattern-polyfill");
-		polyfillConstructor = URLPattern as unknown as UrlPatternConstructor;
-	} catch {
-		// A missing polyfill must not break rule evaluation; URLPattern rules
-		// then fail closed in `matchesUrl`.
-		polyfillConstructor = undefined;
-	}
+	polyfillConstructor =
+		URLPatternPolyfill as unknown as UrlPatternConstructor;
 }
 
 /**

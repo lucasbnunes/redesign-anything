@@ -1,0 +1,34 @@
+/* Primary buttons: mint fill (#0fe0b2) with dark ink for contrast */
+a.bg-link,
+button.bg-link,
+a.dark\:bg-brand-dark,
+button.dark\:bg-brand-dark,
+.dark a.bg-link,
+.dark button.bg-link {
+  background-color: #0fe0b2 !important;
+  --tw-bg-opacity: 1 !important;
+  color: #062b24 !important;
+}
+
+a.bg-link:hover,
+button.bg-link:hover,
+.dark a.bg-link:hover,
+.dark button.bg-link:hover {
+  background-color: #0ccca2 !important;
+  color: #062b24 !important;
+}
+
+a.bg-link:active,
+button.bg-link:active,
+.dark a.bg-link:active,
+.dark button.bg-link:active {
+  background-color: #0ab694 !important;
+  color: #062b24 !important;
+}
+
+a.bg-link:focus-visible,
+button.bg-link:focus-visible,
+.dark a.bg-link:focus-visible,
+.dark button.bg-link:focus-visible {
+  outline-color: #0a8c72 !important;
+}

@@ -297,17 +297,19 @@ describe("URLPattern runtime fallback", () => {
 			"../src/matcher.js"
 		);
 
-		// The polyfill installs itself only because the native constructor was
-		// missing, which proves the fallback path was taken.
-		expect(typeof (globalThis as { URLPattern?: unknown }).URLPattern).toBe(
-			"function",
-		);
-
+		// Without a native constructor, the static polyfill fallback is used, so
+		// URLPattern rules still evaluate instead of failing closed.
 		expect(
 			matchesWithFallback(
 				rule("urlpattern", "https://example.com/team/:member"),
 				"https://example.com/team/core",
 			),
 		).toBe(true);
+		expect(
+			matchesWithFallback(
+				rule("urlpattern", "https://example.com/team/:member"),
+				"https://example.com/team",
+			),
+		).toBe(false);
 	});
 });

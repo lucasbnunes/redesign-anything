@@ -20,7 +20,7 @@ export default defineManifest({
     'contentSettings',
   ],
   content_scripts: [{
-    js: ['src/content/main.tsx'],
+    js: ['src/content/main.ts'],
     matches: ['https://*/*'],
   }],
   side_panel: {

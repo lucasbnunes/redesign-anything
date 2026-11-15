@@ -7,7 +7,15 @@ import {
 	selectCachedRules,
 	writeStyleCache,
 } from "./cache";
-import { type ReconciliationToken, StyleInjector } from "./injector";
+import {
+	type ReconciliationToken,
+	StyleInjector,
+	WidgetCaptureHooks,
+} from "./injector";
+import {
+	type ChromeRuntimeLike,
+	startContentMessageListener,
+} from "./messages";
 import { DocumentRootObserver } from "./root-observer";
 
 /** The extension-storage key that holds every stored rule. */
@@ -56,6 +64,7 @@ export interface ContentScriptOptions {
 	getLocation?: () => ContentLocation;
 	localStorage?: CacheStorage;
 	chrome?: ChromeStorageLike;
+	runtime?: ChromeRuntimeLike;
 	MutationObserver?: typeof MutationObserver;
 	eventTarget?: EventTarget;
 }
@@ -64,6 +73,8 @@ export interface ContentScriptOptions {
 export interface ContentScriptHandle {
 	/** The state owner shared by every convergence path. */
 	injector: StyleInjector;
+	/** The optional floating-widget capture boundary. */
+	widgetHooks: WidgetCaptureHooks;
 	/** Run an authoritative reconciliation from extension storage. */
 	reconcile(): Promise<void>;
 	/** Remove every listener and observer that startup registered. */
@@ -89,6 +100,17 @@ function chromeStorageFromGlobal(): ChromeStorageLike | undefined {
 	).chrome?.storage;
 
 	return candidate;
+}
+
+/**
+ * Resolve `chrome.runtime` for the content message listener.
+ */
+function chromeRuntimeFromGlobal(): ChromeRuntimeLike | undefined {
+	return (
+		globalThis as {
+			chrome?: { runtime?: ChromeRuntimeLike };
+		}
+	).chrome?.runtime;
 }
 
 /**
@@ -180,11 +202,13 @@ export function startContentScript(
 	const getLocation = options.getLocation ?? currentLocation;
 	const cacheStorage = resolveCacheStorage(options.localStorage);
 	const chromeStorage = options.chrome ?? chromeStorageFromGlobal();
+	const chromeRuntime = options.runtime ?? chromeRuntimeFromGlobal();
 	const Observer = options.MutationObserver ?? MutationObserver;
 	const eventTarget = options.eventTarget ?? window;
 
 	const initialLocation = getLocation();
 	const injector = new StyleInjector(document, initialLocation.href);
+	const widgetHooks = new WidgetCaptureHooks(eventTarget);
 
 	// 1. Synchronous cache restoration.
 	const cached = readStyleCache(
@@ -330,10 +354,24 @@ export function startContentScript(
 	rootObserver.start();
 	injector.converge();
 
+	// 5. Start the lightweight browser-message listener. It owns inspection and
+	// temporary capture preparation and never imports UI code.
+	const contentMessages =
+		chromeRuntime === undefined
+			? undefined
+			: startContentMessageListener({
+					injector,
+					widgetHooks,
+					runtime: chromeRuntime,
+					document,
+				});
+
 	return {
 		injector,
+		widgetHooks,
 		reconcile,
 		dispose(): void {
+			contentMessages?.dispose();
 			chromeStorage?.onChanged?.removeListener?.(onStorageChanged);
 			eventTarget.removeEventListener("popstate", onNavigation);
 			eventTarget.removeEventListener("hashchange", onNavigation);

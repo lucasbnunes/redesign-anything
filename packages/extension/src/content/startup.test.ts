@@ -2,8 +2,9 @@ import type { StyleRule } from "@redesign-anything/shared";
 import { selectActiveRules } from "@redesign-anything/shared";
 import { Window } from "happy-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readStyleCache, writeStyleCache } from "./cache";
+import { type CacheStorage, readStyleCache, writeStyleCache } from "./cache";
 import { OWNED_STYLE_SELECTOR, REDESIGN_ID_ATTRIBUTE } from "./injector";
+import type { ContentRuntimeListener } from "./messages";
 import {
 	type ChromeStorageLike,
 	PAUSED_ORIGINS_STORAGE_KEY,
@@ -124,7 +125,7 @@ function storageState(
 
 function start(
 	chrome: ChromeStorageLike,
-	storage: Storage = window.localStorage,
+	storage: CacheStorage = window.localStorage,
 	eventTarget: EventTarget = new EventTarget(),
 ) {
 	return startContentScript({
@@ -329,5 +330,78 @@ describe("content startup", () => {
 		handle.dispose();
 		expect(chrome.listeners).toHaveLength(0);
 		chrome.resolve({});
+	});
+
+	it("starts the content message listener and removes it on dispose", () => {
+		const listeners: ContentRuntimeListener[] = [];
+		const runtime = {
+			onMessage: {
+				addListener(listener: ContentRuntimeListener) {
+					listeners.push(listener);
+				},
+				removeListener(listener: ContentRuntimeListener) {
+					const index = listeners.indexOf(listener);
+					if (index >= 0) {
+						listeners.splice(index, 1);
+					}
+				},
+			},
+		};
+
+		const handle = startContentScript({
+			getLocation: () => ({ href: URL, origin: ORIGIN }),
+			localStorage: window.localStorage,
+			chrome: staticChrome(storageState([])),
+			runtime,
+			eventTarget: new EventTarget(),
+		});
+
+		expect(listeners).toHaveLength(1);
+		expect(handle.widgetHooks.size).toBe(0);
+
+		handle.dispose();
+		expect(listeners).toHaveLength(0);
+	});
+
+	it("leaves storage and cache unchanged across capture suppression", async () => {
+		const writes: string[] = [];
+		const cache = {
+			getItem(key: string) {
+				return window.localStorage.getItem(key);
+			},
+			setItem(key: string, value: string) {
+				writes.push(key);
+				window.localStorage.setItem(key, value);
+			},
+			removeItem(key: string) {
+				writes.push(key);
+				window.localStorage.removeItem(key);
+			},
+		};
+
+		seedCache([makeRule({ id: "rule-a", css: "body { color: stable; }" })]);
+		const handle = start(staticChrome(storageState([makeRule()])), cache);
+
+		await vi.waitFor(() => {
+			expect(ownedIds()).toEqual(["rule-a"]);
+		});
+		await vi.waitFor(() => {
+			expect(writes.length).toBeGreaterThan(0);
+		});
+
+		const storedBefore = JSON.stringify(window.localStorage);
+		const writesBefore = writes.length;
+
+		const token = handle.injector.beginCaptureSuppression();
+		handle.injector.converge();
+		expect(ownedStyles()[0]?.disabled).toBe(true);
+		expect(handle.injector.releaseCaptureSuppression(token)).toBe(true);
+
+		expect(writes).toHaveLength(writesBefore);
+		expect(JSON.stringify(window.localStorage)).toBe(storedBefore);
+		expect(ownedStyles()[0]?.disabled).toBe(false);
+		expect(ownedCss()).toEqual(["body { color: red; }"]);
+
+		handle.dispose();
 	});
 });

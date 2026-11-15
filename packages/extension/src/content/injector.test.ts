@@ -2,9 +2,12 @@ import type { StyleRule } from "@redesign-anything/shared";
 import { selectActiveRules } from "@redesign-anything/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+	CAPTURE_END_EVENT,
+	CAPTURE_START_EVENT,
 	OWNED_STYLE_SELECTOR,
 	REDESIGN_ID_ATTRIBUTE,
 	StyleInjector,
+	WidgetCaptureHooks,
 } from "./injector";
 
 const URL = "https://example.test/page";
@@ -225,5 +228,228 @@ describe("StyleInjector convergence", () => {
 		expect(ownedIds()).toEqual(["rule-new"]);
 		expect(injector.generation).toBe(2);
 		expect(injector.url).toBe(URL);
+	});
+});
+
+describe("capture suppression", () => {
+	it("disables presentation without removing style nodes or changing CSS", () => {
+		const injector = newInjector();
+		injector.applyStartup(selected([makeRule({ id: "rule-a" })]), false, URL);
+
+		const element = ownedStyles()[0];
+		expect(element?.disabled).toBe(false);
+
+		const token = injector.beginCaptureSuppression();
+
+		expect(injector.captureSuppressed).toBe(true);
+		expect(ownedStyles()).toHaveLength(1);
+		expect(ownedStyles()[0]).toBe(element);
+		expect(ownedCss()).toEqual(["body { color: red; }"]);
+		expect(element?.disabled).toBe(true);
+
+		expect(injector.releaseCaptureSuppression(token)).toBe(true);
+
+		expect(injector.captureSuppressed).toBe(false);
+		expect(ownedStyles()[0]).toBe(element);
+		expect(ownedCss()).toEqual(["body { color: red; }"]);
+		expect(element?.disabled).toBe(false);
+	});
+
+	it("keeps suppression while any independent token is active", () => {
+		const injector = newInjector();
+		injector.applyStartup(selected([makeRule({ id: "rule-a" })]), false, URL);
+
+		const first = injector.beginCaptureSuppression();
+		const second = injector.beginCaptureSuppression();
+		expect(ownedStyles()[0]?.disabled).toBe(true);
+
+		expect(injector.releaseCaptureSuppression(first)).toBe(true);
+		expect(injector.captureSuppressed).toBe(true);
+		expect(ownedStyles()[0]?.disabled).toBe(true);
+
+		expect(injector.releaseCaptureSuppression(second)).toBe(true);
+		expect(injector.captureSuppressed).toBe(false);
+		expect(ownedStyles()[0]?.disabled).toBe(false);
+
+		// Releasing an already released token is a no-op.
+		expect(injector.releaseCaptureSuppression(second)).toBe(false);
+	});
+
+	it("suppresses rules inserted during capture", () => {
+		const injector = newInjector();
+		injector.applyStartup(selected([makeRule({ id: "rule-a" })]), false, URL);
+		const token = injector.beginCaptureSuppression();
+
+		injector.applyStartup(
+			selected([
+				makeRule({ id: "rule-a" }),
+				makeRule({ id: "rule-b", css: "p { color: blue; }", priority: 5 }),
+			]),
+			false,
+			URL,
+		);
+
+		expect(ownedIds()).toEqual(["rule-a", "rule-b"]);
+		expect(ownedStyles().map((element) => element.disabled)).toEqual([
+			true,
+			true,
+		]);
+
+		injector.releaseCaptureSuppression(token);
+		expect(ownedStyles().map((element) => element.disabled)).toEqual([
+			false,
+			false,
+		]);
+	});
+
+	it("suppresses reattached elements after a host removal", () => {
+		const injector = newInjector();
+		injector.applyStartup(selected([makeRule({ id: "rule-a" })]), false, URL);
+		const token = injector.beginCaptureSuppression();
+
+		ownedStyles()[0]?.remove();
+		injector.converge();
+
+		expect(ownedStyles()).toHaveLength(1);
+		expect(ownedStyles()[0]?.disabled).toBe(true);
+
+		injector.releaseCaptureSuppression(token);
+		expect(ownedStyles()[0]?.disabled).toBe(false);
+	});
+
+	it("suppresses elements recreated with a replaced document root", () => {
+		const injector = newInjector();
+		injector.applyStartup(selected([makeRule({ id: "rule-a" })]), false, URL);
+		const token = injector.beginCaptureSuppression();
+
+		const replacement = document.createElement("html");
+		document.removeChild(document.documentElement);
+		document.appendChild(replacement);
+		injector.converge();
+
+		const styles = Array.from(
+			replacement.querySelectorAll<HTMLStyleElement>(OWNED_STYLE_SELECTOR),
+		);
+		expect(styles).toHaveLength(1);
+		expect(styles[0]?.disabled).toBe(true);
+
+		injector.releaseCaptureSuppression(token);
+		expect(styles[0]?.disabled).toBe(false);
+	});
+
+	it("preserves the latest rules, route, generation, and durable pause on release", () => {
+		const injector = newInjector();
+		injector.applyStartup(selected([makeRule({ id: "rule-a" })]), false, URL);
+		const token = injector.beginCaptureSuppression();
+
+		const reconciliation = injector.beginReconciliation(
+			"https://example.test/next",
+		);
+		expect(
+			injector.commit(
+				reconciliation,
+				selected([makeRule({ id: "rule-next", css: "a { color: teal; }" })]),
+				true,
+			),
+		).toBe(true);
+
+		expect(injector.captureSuppressed).toBe(true);
+		expect(ownedStyles()).toHaveLength(0);
+
+		injector.releaseCaptureSuppression(token);
+
+		expect(injector.paused).toBe(true);
+		expect(injector.url).toBe("https://example.test/next");
+		expect(injector.generation).toBe(1);
+		expect(injector.currentRules.map((rule) => rule.id)).toEqual(["rule-next"]);
+		expect(ownedStyles()).toHaveLength(0);
+
+		// Unpausing later attaches the latest rule, not the capture state.
+		injector.applyStartup(injector.currentRules, false, injector.url);
+		expect(ownedIds()).toEqual(["rule-next"]);
+		expect(ownedCss()).toEqual(["a { color: teal; }"]);
+		expect(ownedStyles()[0]?.disabled).toBe(false);
+	});
+
+	it("does not touch origin storage or cache", () => {
+		const injector = newInjector();
+		injector.applyStartup(selected([makeRule({ id: "rule-a" })]), false, URL);
+
+		window.localStorage.clear();
+		window.localStorage.setItem("sentinel", "unchanged");
+		const before = JSON.stringify(window.localStorage);
+
+		const token = injector.beginCaptureSuppression();
+		injector.converge();
+		injector.releaseCaptureSuppression(token);
+
+		expect(JSON.stringify(window.localStorage)).toBe(before);
+	});
+});
+
+describe("widget capture hooks", () => {
+	it("dispatches capture events even when no widget is registered", () => {
+		const target = new EventTarget();
+		const hooks = new WidgetCaptureHooks(target);
+		const seen: string[] = [];
+		const onStart = () => seen.push("start");
+		const onEnd = () => seen.push("end");
+		target.addEventListener(CAPTURE_START_EVENT, onStart);
+		target.addEventListener(CAPTURE_END_EVENT, onEnd);
+
+		expect(hooks.size).toBe(0);
+		expect(() => {
+			hooks.setVisible(false);
+			hooks.setVisible(true);
+		}).not.toThrow();
+
+		expect(seen).toEqual(["start", "end"]);
+	});
+
+	it("calls registered fixture hooks and stops after disposal", () => {
+		const hooks = new WidgetCaptureHooks(new EventTarget());
+		const visibility: boolean[] = [];
+		const registration = hooks.register((visible) => {
+			visibility.push(visible);
+		});
+
+		expect(hooks.size).toBe(1);
+		hooks.setVisible(false);
+		hooks.setVisible(true);
+		expect(visibility).toEqual([false, true]);
+
+		registration.dispose();
+		registration.dispose();
+		expect(hooks.size).toBe(0);
+		hooks.setVisible(false);
+		expect(visibility).toEqual([false, true]);
+	});
+
+	it("ignores a throwing hook and still notifies the remaining hooks", () => {
+		const hooks = new WidgetCaptureHooks(new EventTarget());
+		const visibility: boolean[] = [];
+		hooks.register(() => {
+			throw new Error("broken widget");
+		});
+		hooks.register((visible) => {
+			visibility.push(visible);
+		});
+
+		expect(() => hooks.setVisible(false)).not.toThrow();
+		expect(visibility).toEqual([false]);
+	});
+
+	it("keeps a single subscription for a duplicate hook", () => {
+		const hooks = new WidgetCaptureHooks(new EventTarget());
+		const calls: boolean[] = [];
+		const hook = (visible: boolean) => {
+			calls.push(visible);
+		};
+
+		hooks.register(hook);
+		hooks.register(hook);
+		hooks.setVisible(false);
+
+		expect(calls).toEqual([false]);
 	});
 });

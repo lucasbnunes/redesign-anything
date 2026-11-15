@@ -12,6 +12,104 @@ export const REDESIGN_ID_ATTRIBUTE = "data-redesign-id";
 export const OWNED_STYLE_SELECTOR = `style[${REDESIGN_ID_ATTRIBUTE}]`;
 
 /**
+ * Event name that asks the floating widget to hide for a capture.
+ *
+ * The event is dispatched on the page DOM event target. A page without the
+ * Slice 4 widget has no listener, which is not an error.
+ */
+export const CAPTURE_START_EVENT = "redesign-anything:capture-start";
+
+/**
+ * Event name that asks the floating widget to become visible again.
+ */
+export const CAPTURE_END_EVENT = "redesign-anything:capture-end";
+
+/** Receives capture visibility changes; `visible` is false during capture. */
+export type WidgetCaptureVisibilityHook = (visible: boolean) => void;
+
+/** Removes one registered widget capture hook. */
+export interface WidgetCaptureHookRegistration {
+	dispose(): void;
+}
+
+/**
+ * The optional floating-widget capture boundary.
+ *
+ * Registration is no-op safe: the widget may be absent, and a hook that
+ * throws must not fail a capture. Events are dispatched on the shared page
+ * DOM event target so an isolated widget can subscribe without importing
+ * this module's state.
+ */
+export class WidgetCaptureHooks {
+	readonly #target: EventTarget;
+	readonly #hooks = new Set<WidgetCaptureVisibilityHook>();
+
+	constructor(target: EventTarget) {
+		this.#target = target;
+	}
+
+	/** The number of registered hooks. */
+	get size(): number {
+		return this.#hooks.size;
+	}
+
+	/**
+	 * Register a hook and return its disposer.
+	 *
+	 * Registering the same function twice keeps a single subscription.
+	 */
+	register(hook: WidgetCaptureVisibilityHook): WidgetCaptureHookRegistration {
+		this.#hooks.add(hook);
+		let active = true;
+		return {
+			dispose: () => {
+				if (!active) {
+					return;
+				}
+				active = false;
+				this.#hooks.delete(hook);
+			},
+		};
+	}
+
+	/**
+	 * Announce a capture visibility change.
+	 *
+	 * The page event is dispatched first, then registered hooks run. Both are
+	 * best effort: a listener or hook failure cannot abort a capture.
+	 */
+	setVisible(visible: boolean): void {
+		const name = visible ? CAPTURE_END_EVENT : CAPTURE_START_EVENT;
+		try {
+			const EventConstructor =
+				typeof CustomEvent === "function" ? CustomEvent : Event;
+			this.#target.dispatchEvent(new EventConstructor(name));
+		} catch {
+			// A hostile page listener must not break capture preparation.
+		}
+
+		for (const hook of Array.from(this.#hooks)) {
+			try {
+				hook(visible);
+			} catch {
+				// A broken widget hook is ignored; the remaining hooks still run.
+			}
+		}
+	}
+}
+
+/**
+ * An opaque, independently releasable capture-suppression token.
+ *
+ * A token never touches durable pause state, storage, cache, or rule content.
+ * Each call to {@link StyleInjector.beginCaptureSuppression} creates a new
+ * token, and presentation stays suppressed while any token is active.
+ */
+export interface CaptureSuppressionToken {
+	readonly id: symbol;
+}
+
+/**
  * A generation-protected handle for one in-flight reconciliation.
  *
  * `generation` identifies the request that created the token; `url` is the
@@ -45,6 +143,9 @@ export class StyleInjector {
 	/** Rule ID to the single style element that currently represents it. */
 	#elements = new Map<string, HTMLStyleElement>();
 
+	/** Active capture-suppression tokens; presentation is off while non-empty. */
+	#captureTokens = new Set<symbol>();
+
 	constructor(document: Document, initialUrl: string) {
 		this.#document = document;
 		this.#url = initialUrl;
@@ -68,6 +169,47 @@ export class StyleInjector {
 	/** The generation of the latest reconciliation request. */
 	get generation(): number {
 		return this.#generation;
+	}
+
+	/**
+	 * Whether extension-owned presentation is temporarily suppressed.
+	 *
+	 * This is independent of {@link paused}: suppression lasts only while a
+	 * capture token is active and never changes the durable pause state or the
+	 * rule CSS.
+	 */
+	get captureSuppressed(): boolean {
+		return this.#captureTokens.size > 0;
+	}
+
+	/**
+	 * Begin a temporary capture suppression.
+	 *
+	 * Attached style elements stay in place and keep their CSS, but their
+	 * sheets are disabled so the page renders without redesign presentation.
+	 * Newly inserted or reattached elements are suppressed by {@link converge}.
+	 */
+	beginCaptureSuppression(): CaptureSuppressionToken {
+		const token = { id: Symbol("capture-suppression") };
+		this.#captureTokens.add(token.id);
+		this.converge();
+		return token;
+	}
+
+	/**
+	 * Release one capture suppression token.
+	 *
+	 * Remaining tokens keep presentation suppressed, so two overlapping
+	 * captures cannot re-enable styles for each other.
+	 *
+	 * @returns `true` when the token was active and has now been released.
+	 */
+	releaseCaptureSuppression(token: CaptureSuppressionToken): boolean {
+		if (!this.#captureTokens.delete(token.id)) {
+			return false;
+		}
+		this.converge();
+		return true;
 	}
 
 	/**
@@ -150,6 +292,7 @@ export class StyleInjector {
 		}
 
 		const desired = this.#paused ? [] : this.#rules;
+		const suppressed = this.#captureTokens.size > 0;
 		const desiredById = new Map<string, StyleRule>();
 		for (const rule of desired) {
 			desiredById.set(rule.id, rule);
@@ -199,6 +342,13 @@ export class StyleInjector {
 
 			if (element.textContent !== rule.css) {
 				element.textContent = rule.css;
+			}
+
+			// Suppression disables presentation without removing the node or
+			// rewriting its CSS, so releasing the token restores the exact same
+			// element. A host re-enable is corrected on the next convergence.
+			if (element.disabled !== suppressed) {
+				element.disabled = suppressed;
 			}
 
 			nextElements.set(rule.id, element);

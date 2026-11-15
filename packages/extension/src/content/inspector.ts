@@ -283,6 +283,26 @@ function isHiddenElement(
 	}
 }
 
+/**
+ * A root that is itself hidden, or hidden because an ancestor is not
+ * rendered, describes no visible content, so the scope returns no tree.
+ */
+function isHiddenSubtree(
+	element: Element,
+	getComputedStyle: ComputedStyleReader,
+): boolean {
+	for (
+		let current: Element | null = element;
+		current !== null;
+		current = current.parentElement
+	) {
+		if (isHiddenElement(current, getComputedStyle)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 function directText(element: Element): string {
 	let text = "";
 	for (const child of Array.from(element.childNodes)) {
@@ -410,7 +430,7 @@ export function serializeDomTree(
 		return { root: null, truncated: false };
 	}
 
-	if (isPrunedTag(root) || isHiddenElement(root, getComputedStyle)) {
+	if (isPrunedTag(root) || isHiddenSubtree(root, getComputedStyle)) {
 		return { root: null, truncated: false };
 	}
 

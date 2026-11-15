@@ -2,6 +2,6 @@
 	"name": "Fixture heading red",
 	"urlPattern": "http://127.0.0.1:43121/",
 	"patternType": "prefix",
-	"css": "h1[data-probe] { color: #ff0000 !important; }",
+	"css": "html body h1[data-probe] { color: #ff0000 !important; }",
 	"summary": "verification seed"
 }

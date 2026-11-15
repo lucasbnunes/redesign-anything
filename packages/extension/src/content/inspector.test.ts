@@ -149,6 +149,19 @@ describe("DOM serialization", () => {
 		expect(serializeDomTree({ document, selector: "#hidden" }).root).toBeNull();
 	});
 
+	it("returns no root when a selected element is hidden by an ancestor", () => {
+		document.body.innerHTML =
+			"<div id='container' hidden><div id='inner'><span>shielded</span></div></div>" +
+			"<div id='display-container' style='display: none'><div id='display-inner'>gone</div></div>";
+
+		expect(
+			serializeDomTree({ document, selector: "#inner" }).root,
+		).toBeNull();
+		expect(
+			serializeDomTree({ document, selector: "#display-inner" }).root,
+		).toBeNull();
+	});
+
 	it("does not serialize a selector that resolves to a pruned tag", () => {
 		document.body.innerHTML = "<script>const leak = 'yes';</script>";
 

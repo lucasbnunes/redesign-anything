@@ -162,17 +162,24 @@ async function start(argv) {
 
 async function stop() {
 	const state = loadState();
-	if (!state.leader) {
-		process.stdout.write(`${JSON.stringify({ ok: true, stopped: null }, null, 2)}\n`);
-		return;
+	let stopped = null;
+	if (state.leader) {
+		const { pid } = state.leader;
+		if (isAlive(pid)) {
+			killPid(pid);
+			await waitUntilDead(pid);
+		}
+		stopped = { pid, was: state.leader };
+		delete state.leader;
 	}
-	const { pid } = state.leader;
-	if (isAlive(pid)) {
-		killPid(pid);
-		await waitUntilDead(pid);
+
+	// A run id survives a leader restart (failover needs it), but not the end
+	// of a run. Fixture or Chrome entries still present mean the run is alive.
+	if (!state.chrome && !state.fixture) {
+		delete state.runId;
+		delete state.evidenceDir;
+		delete state.dataDir;
 	}
-	const stopped = { pid, was: state.leader };
-	delete state.leader;
 	saveState(state);
 	process.stdout.write(`${JSON.stringify({ ok: true, stopped }, null, 2)}\n`);
 	process.exit(0);

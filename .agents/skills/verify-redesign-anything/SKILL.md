@@ -83,7 +83,7 @@ node .agents/skills/verify-redesign-anything/scripts/server.mjs stop
 Remove-Item -Recurse -Force $env:TEMP\redesign-verify-<runId>
 ```
 
-Each stop kills only the PID this skill recorded in `state.json` — never kill by process name, and never kill an unknown port-43120 owner (see Doctor). Chrome's profile directory is removed with the browser. Evidence files under `evidence/` are never touched by cleanup. If a run fails midway, still run all three stop commands so broken attempts do not strand processes or ports.
+Each stop kills only the PID this skill recorded in `state.json` — never kill by process name, and never kill an unknown port-43120 owner (see Doctor). Chrome's profile directory is removed with the browser. Evidence files under `evidence/` are never touched by cleanup. If a run fails midway, still run all three stop commands so broken attempts do not strand processes or ports. `server.mjs stop` also clears the recorded run id once no fixture or Chrome entry remains, so the next run gets a fresh evidence directory; a mid-run leader restart keeps it.
 
 ## Gotchas
 
@@ -94,4 +94,5 @@ Each stop kills only the PID this skill recorded in `state.json` — never kill 
 - Chrome loads the extension only from `packages/extension/dist`; run `npm run build` after any source change or you verify stale code.
 - PowerShell mangles inline JSON — always use `--args-file` files for tool arguments.
 - A numeric Chrome `tabId` and a string CDP `targetId` are different namespaces; use `tabs` to map them, and never pass one where the other is expected. `tabs` reads Chrome through the extension service worker; if it reports no `service-worker-loader.js` target, open or reload a fixture tab to wake the worker.
-- Browser tools need exactly one connected extension. A second browser running the extension makes them fail with `ambiguous_extension`; an extension that has not reconnected after a leader restart makes them fail with `extension_unavailable`. Neither is a reason to target another tab or kill an unknown process.
+- Browser tools need exactly one connected extension. A second browser running the extension makes them fail with `ambiguous_extension`; an extension that has not reconnected after a leader restart makes them fail with `extension_unavailable`. Neither is a reason to target another tab or kill an unknown process. The user's own browser reconnects to this run's leader whenever it owns port 43120.
+- **Capture needs `<all_urls>`.** `chrome.tabs.captureVisibleTab` (called at `packages/extension/src/background/screenshot-service.ts:194`) rejects installs limited to `http://*/*`/`https://*/*`. The shipped manifest requests `<all_urls>`; treat that permission as load-bearing and re-prove a capture after any permission change.

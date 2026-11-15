@@ -24,7 +24,10 @@ export default defineManifest({
 		"webNavigation",
 		"alarms",
 	],
-	host_permissions: ["http://*/*", "https://*/*"],
+	// `chrome.tabs.captureVisibleTab` requires the "<all_urls>" host permission
+	// (or a gesture-granted "activeTab", which MCP-driven captures never get).
+	// Content-script injection stays restricted to HTTP(S) via content_scripts.
+	host_permissions: ["<all_urls>"],
 	background: {
 		service_worker: "src/background/index.ts",
 		type: "module",

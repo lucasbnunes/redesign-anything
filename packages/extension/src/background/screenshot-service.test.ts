@@ -216,6 +216,10 @@ describe("ScreenshotService", () => {
 		const error = await guarded;
 
 		expect(error).toMatchObject({ code: "capture_failed" });
+		expect(
+			typeof (error as { message?: string }).message,
+		).toBe("string");
+		expect((error as { message: string }).message).toContain("capture rejected");
 		const prepare = prepares(requests)[0];
 		const restore = restores(requests)[0];
 		expect(prepare?.params).toEqual({ disableRedesign: true });

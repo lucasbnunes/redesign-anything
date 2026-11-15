@@ -195,10 +195,14 @@ export class ScreenshotService {
 		this.#lastCaptureStart = this.#now();
 		try {
 			return await this.#tabs.captureVisibleTab(windowId, { format: "png" });
-		} catch {
+		} catch (error) {
+			const detail =
+				error instanceof Error ? error.message.trim() : String(error).trim();
 			throw new BrowserOperationError(
 				BROWSER_ERROR_CODES.captureFailed,
-				"Chrome could not capture the visible tab",
+				detail === ""
+					? "Chrome could not capture the visible tab"
+					: `Chrome could not capture the visible tab: ${detail}`,
 			);
 		}
 	}

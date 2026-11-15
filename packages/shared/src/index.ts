@@ -1,6 +1,13 @@
 /**
  * Shared public API for Redesign Anything.
  *
- * Rule schemas, URL matching, and cascade ordering are added here by later tasks.
+ * Consumers import schemas and their inferred types from this entry point and
+ * must not depend on internal file paths.
  */
-export {};
+export {
+	MAX_RULE_REVISIONS,
+	PatternTypeSchema,
+	RuleRevisionSchema,
+	StyleRuleSchema,
+} from "./schemas.js";
+export type { PatternType, RuleRevision, StyleRule } from "./schemas.js";

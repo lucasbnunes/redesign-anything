@@ -118,6 +118,10 @@
 			<span class="match-item">match-item-12</span>
 		</section>
 
+		<!-- Node cap: the inline script below adds 220 spans, so a scoped
+		     inspect_dom must stop at the 200-node bound and set truncated. -->
+		<section id="node-cap" aria-label="Node cap"></section>
+
 		<!-- Optional widget capture hook target: a page-side stand-in for the Slice 4 widget. -->
 		<div id="widget-hook-target" aria-label="Fixture widget hook">widget-hook: idle</div>
 	</main>
@@ -127,6 +131,18 @@
 
 	<script>
 		(() => {
+			// Build the node-cap fixture content without 220 literal elements.
+			const cap = document.getElementById("node-cap");
+			if (cap) {
+				for (let index = 1; index <= 220; index += 1) {
+					const span = document.createElement("span");
+					span.className = "node-cap-item";
+					span.id = `node-cap-${index}`;
+					span.textContent = `node-${index}`;
+					cap.appendChild(span);
+				}
+			}
+
 			const hook = {
 				starts: 0,
 				ends: 0,

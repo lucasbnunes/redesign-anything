@@ -37,4 +37,4 @@
 ## 6. End-to-end integration checks
 
 - [x] 6.1 Run `npm run check`, `npm run typecheck`, `npm test`, and `npm run build` from the repository root and verify all commands pass and the extension and MCP server build outputs contain the new browser-operation code.
-- [ ] 6.2 Run the updated `verify-redesign-anything` workflow end to end with its doctor, leader, fixture, Chromium extension, evidence, and teardown steps; verify the retained evidence covers every new tool and shows restored tabs, active redesign styles, visible widget-hook state, and no leftover verification processes or rules.
+- [x] 6.2 Run the updated `verify-redesign-anything` workflow end to end with its doctor, leader, fixture, Chromium extension, evidence, and teardown steps; verify the retained evidence covers every new tool and shows restored tabs, active redesign styles, visible widget-hook state, and no leftover verification processes or rules.

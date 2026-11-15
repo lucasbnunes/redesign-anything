@@ -13,6 +13,14 @@ release
 dist-ssr
 *.local
 
+# Build output (the extension workspace owns its dist and release output).
+packages/extension/dist
+packages/extension/release
+
+# Obsolete root build output from the pre-workspace layout. Kept ignored.
+/dist
+/release
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

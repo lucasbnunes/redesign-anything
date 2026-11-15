@@ -3,40 +3,25 @@
 	"type": "module",
 	"version": "1.0.0",
 	"private": true,
-	"description": "A browser extension built with CRXJS.",
+	"description": "Redesign Anything monorepo: Chrome MV3 extension and MCP server.",
 	"workspaces": [
 		"packages/*"
 	],
 	"scripts": {
-		"dev": "vite",
-		"build": "tsc -b && vite build",
-		"preview": "vite preview",
-		"check": "npx biome check --write",
-		"typecheck": "tsc -b",
-		"test": "vitest run"
+		"dev": "npm run dev --workspace @redesign-anything/extension",
+		"build": "npm run build --workspaces --if-present",
+		"preview": "npm run preview --workspace @redesign-anything/extension",
+		"check": "npm run check --workspaces --if-present",
+		"typecheck": "npm run typecheck --workspaces --if-present",
+		"test": "npm run test --workspaces --if-present"
 	},
 	"dependencies": {
-		"@heroui/react": "^3.2.7",
-		"@heroui/styles": "^3.2.7",
-		"@tailwindcss/vite": "^4.3.3",
-		"react": "^19.2.4",
-		"react-dom": "^19.2.4",
-		"tailwindcss": "^4.3.3",
 		"urlpattern-polyfill": "^10.1.0",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.4",
-		"@crxjs/vite-plugin": "^2.4.0",
-		"@types/chrome": "^0.1.37",
-		"@types/node": "^25.5.0",
-		"@types/react": "^19.2.14",
-		"@types/react-dom": "^19.2.3",
-		"@vitejs/plugin-react": "^6.0.1",
-		"happy-dom": "^21.0.4",
 		"typescript": "~5.9.3",
-		"vite": "^8.0.0",
-		"vite-plugin-zip-pack": "^1.2.4",
 		"vitest": "^5.1.0"
 	}
 }

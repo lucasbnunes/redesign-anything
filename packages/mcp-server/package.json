@@ -4,6 +4,14 @@
 	"private": true,
 	"type": "module",
 	"description": "Model Context Protocol server for Redesign Anything.",
+	"scripts": {
+		"build": "tsc -b",
+		"check": "biome check --write .",
+		"typecheck": "tsc -b"
+	},
+	"devDependencies": {
+		"@types/node": "^25.5.0"
+	},
 	"exports": {
 		".": {
 			"types": "./src/index.ts",

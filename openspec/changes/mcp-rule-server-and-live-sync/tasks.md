@@ -7,9 +7,9 @@
 
 ## 2. Shared rule operations and protocols
 
-- [ ] 2.1 Implement and export the atomic CSS patcher in `packages/shared/src/css-patch.ts`; add and pass unit tests for sequential replacements, literal special characters, CRLF normalization, empty patches, and all-or-nothing rejection with the failing index for zero and multiple matches.
-- [ ] 2.2 Implement and export summary creation, conflict comparison, and bidirectional reconciliation in `sync.ts`; pass unit tests for missing records, both timestamp directions, equal-time version/deletion/canonical ties, tombstone retention, and metadata preservation.
-- [ ] 2.3 Implement and export versioned WebSocket and HTTP RPC schemas in `rpc.ts`; pass schema tests for every message variant and rejection of malformed messages, invalid rules, unknown operations, and incompatible protocol versions. Run `npm test --workspace @redesign-anything/shared` and `npm run typecheck --workspace @redesign-anything/shared` after this group.
+- [x] 2.1 Implement and export the atomic CSS patcher in `packages/shared/src/css-patch.ts`; add and pass unit tests for sequential replacements, literal special characters, CRLF normalization, empty patches, and all-or-nothing rejection with the failing index for zero and multiple matches.
+- [x] 2.2 Implement and export summary creation, conflict comparison, and bidirectional reconciliation in `sync.ts`; pass unit tests for missing records, both timestamp directions, equal-time version/deletion/canonical ties, tombstone retention, and metadata preservation.
+- [x] 2.3 Implement and export versioned WebSocket and HTTP RPC schemas in `rpc.ts`; pass schema tests for every message variant and rejection of malformed messages, invalid rules, unknown operations, and incompatible protocol versions. Run `npm test --workspace @redesign-anything/shared` and `npm run typecheck --workspace @redesign-anything/shared` after this group.
 
 ## 3. Durable storage, history, watcher, and CLI
 

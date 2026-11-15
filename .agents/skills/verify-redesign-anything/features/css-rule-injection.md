@@ -1,13 +1,13 @@
 # CSS rule injection
 
-The Chrome extension applies every enabled rule whose URL pattern matches the page: a `<style data-redesign-id="<rule id>">` tag is attached at `document_start` (zero FOUC, backed by a same-origin `localStorage` cache), and computed styles on the page change accordingly — even when the MCP server is offline.
+The Chrome extension applies enabled, non-deleted rules whose URL pattern matches an HTTP(S) page. A valid same-origin `localStorage` cache can restore styles at `document_start`, before asynchronous storage reconciliation; stored rules also continue to apply while the MCP server is offline.
 
 ## Sub-features
 
 - `inject-on-load` injects matching rules into a freshly loaded page.
 - `pattern-types` supports exact, prefix, glob, urlpattern, and regex patterns.
 - `cascade` stacks multiple matching rules in deterministic order (priority, pattern tier, pattern length, id).
-- `zero-fouc-cache` restores styles synchronously from `localStorage` before first paint.
+- `zero-fouc-cache` can restore styles synchronously from a valid same-origin cache before first paint.
 - `offline` keeps injecting from `chrome.storage.local` while the MCP server is down.
 - `toggle-delete-removal` drops styles on pages when a rule is disabled or deleted (after sync).
 
@@ -25,8 +25,8 @@ Preconditions:
 
 - **Injection on load.** Run `drive-extension.mjs open --url http://127.0.0.1:43121/page.html`, then `drive-extension.mjs probe --target <targetId>`. Expected: `styles` contains one entry whose id equals the upserted rule id, `probeColor` is `rgb(255, 0, 0)`, and `cache.ruleIds` contains that id.
 - **Visual proof.** Run `drive-extension.mjs screenshot --target <targetId> --file <evidence>\page-rule-active.png`; the heading renders red.
-- **Zero-FOUC cache.** In the probe result, `cache.cacheVersion` is 1, `cache.origin` equals the fixture origin, and `cache.paused` is false. A second reload injects the same style before the page paints (styles present in the same probe shape).
-- **Disable removes styles.** Run the toggle-off tool call, then `drive-extension.mjs reload --target <targetId>` and probe: `styles` is empty and `probeColor` is `rgb(0, 0, 0)`. Toggle back on, reload, probe: the style returns.
+- **Cache restoration.** In the probe result, `cache.cacheVersion` is 1, `cache.origin` equals the fixture origin, and `cache.paused` is false. Reload and confirm the cached rule still appears. This verifies the cache path's result, not the exact first-paint timing.
+- **Disable removes styles.** Run `mcp-call.mjs --data-dir <dir> --args-file .agents/skills/verify-redesign-anything/payloads/toggle-off.json --out <evidence>/mcp-toggle-off.json toggle_rule`, wait up to 2 s, then probe without reloading: `styles` is empty and `probeColor` is `rgb(0, 0, 0)`. Toggle back on with `payloads/toggle-on.json`, wait, and probe again without reloading: the style returns.
 - **Offline injection.** Run `scripts/server.mjs stop`, then reload the page and probe: the style tag and computed color survive with the leader down (injection from `chrome.storage.local`). Restart the leader afterwards with `scripts/server.mjs start`.
 - **Proof.** Save every probe with `--out <evidence>/probe-*.json` and keep the mcp-call outputs; the rule id must appear identically in the tool result, the probe's `styles[].id`, and the cache.
 
@@ -37,3 +37,4 @@ Preconditions:
 - Probes can be stale right after a leader restart: the extension reconnects on wake triggers and a one-minute alarm. Reload the page, wait a few seconds, and probe again before reporting failure.
 - The localStorage cache is same-origin and reconciled on every load; it never applies rules for a different URL.
 - The `[data-probe]` heading only changes color because the rule CSS uses `!important`; a page-level inline style would otherwise win — keep rule CSS carrying `!important` for deterministic probes.
+- The server adopts external stylesheet text verbatim. A UTF-8 BOM can become part of the first selector and stop that CSS from matching; use a BOM-free edit when proving successful injection.

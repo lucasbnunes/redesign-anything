@@ -1,0 +1,9 @@
+{
+  "id": "<RULE_ID>",
+  "patches": [
+    {
+      "search": "nothing-matches-this",
+      "replacement": "x"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Extension popup and side panel
 
-The toolbar popup shows the MCP connection status, a per-origin master toggle, and per-rule switches for the active tab; the side panel is the full rule manager with a live CSS editor and revision rollback.
+The planned toolbar popup will show MCP connection status, a per-origin master toggle, and per-rule switches; the planned side panel will manage rules, CSS, and revision rollback. Today both pages show the CRXJS scaffold, with no rule controls.
 
 **Status: not verifiable yet.** As of this map's writing, `src/popup/App.tsx` and `src/sidepanel/App.tsx` still render the CRXJS scaffold ("Vite + React + CRXJS" with logo links) — Slices 4 and 5 of the roadmap are not implemented. The manifest already wires `default_popup` (`src/popup/index.html`) and `side_panel` (`src/sidepanel/index.html`), so the pages open but show scaffold content.
 
@@ -15,7 +15,7 @@ The toolbar popup shows the MCP connection status, a per-origin master toggle, a
 ## How to get to it (user POV)
 
 - Click the extension's toolbar action icon to open the popup.
-- Open the side panel from the popup's "Open in Side Panel" button (or Chrome's side panel menu).
+- Open the side panel from Chrome's side panel menu or toolbar control. The current popup scaffold has no "Open in Side Panel" button.
 
 ## Driving it with verify-redesign-anything
 
@@ -25,7 +25,8 @@ Preconditions:
 
 Until the UI ships, the only honest checks are negative:
 
-- **Scaffold check.** Run `drive-extension.mjs open --url chrome-extension://<EXT_ID>/src/popup/index.html` (extension id from `drive-extension.mjs targets`), then `probe --target <targetId>`. Expected today: the scaffold content (logo images and "Vite + React + CRXJS"), not rule controls. Record this as evidence that the slice is still missing; do not report UI features as verified.
+- **Popup scaffold.** Run `drive-extension.mjs open --url chrome-extension://<EXT_ID>/src/popup/index.html` (use the ID from the `service-worker-loader.js` target in `drive-extension.mjs targets`), then `drive-extension.mjs eval --target <targetId> --expression "document.body.innerText"`. Expected today: "Vite + React + CRXJS" and demo content, not rule controls.
+- **Side panel scaffold.** Open `chrome-extension://<EXT_ID>/src/sidepanel/index.html` and run the same `eval` command. Expected today: the same scaffold, not a rule manager. Keep both results as evidence; do not report UI features as verified.
 - When Slices 4–5 land, replace this section with ARIA-role-driven recipes per the map's conventions (roles and accessible names over coordinates), and add the popup/side panel checks to the [CSS rule injection](./css-rule-injection.md) pause-toggle journey.
 
 ## Gotchas

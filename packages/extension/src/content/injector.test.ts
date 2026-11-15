@@ -2,9 +2,9 @@ import type { StyleRule } from "@redesign-anything/shared";
 import { selectActiveRules } from "@redesign-anything/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+	OWNED_STYLE_SELECTOR,
 	REDESIGN_ID_ATTRIBUTE,
 	StyleInjector,
-	OWNED_STYLE_SELECTOR,
 } from "./injector";
 
 const URL = "https://example.test/page";
@@ -145,7 +145,11 @@ describe("StyleInjector convergence", () => {
 		expect(ownedIds()).toEqual(["rule-a", "rule-c"]);
 		expect(ownedCss()[0]).toBe("body { color: red; }");
 		// No duplicate survives for rule-a.
-		expect(ownedStyles().filter((element) => element.textContent === "body { color: gray; }")).toHaveLength(0);
+		expect(
+			ownedStyles().filter(
+				(element) => element.textContent === "body { color: gray; }",
+			),
+		).toHaveLength(0);
 	});
 
 	it("pins the cascade to the tail after a host stylesheet is appended", () => {
@@ -163,7 +167,11 @@ describe("StyleInjector convergence", () => {
 		injector.converge();
 
 		const order = Array.from(document.documentElement.children);
-		expect(order.slice(-2).map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE))).toEqual(["rule-a", "rule-b"]);
+		expect(
+			order
+				.slice(-2)
+				.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+		).toEqual(["rule-a", "rule-b"]);
 		expect(order[order.length - 3]).toBe(hostStyle);
 	});
 
@@ -187,10 +195,9 @@ describe("StyleInjector convergence", () => {
 
 		expect(ownedIds()).toEqual(["rule-b", "rule-a"]);
 		const order = Array.from(document.documentElement.children);
-		expect(order.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE))).toEqual([
-			"rule-b",
-			"rule-a",
-		]);
+		expect(
+			order.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+		).toEqual(["rule-b", "rule-a"]);
 	});
 
 	it("keeps the computed state while paused but attaches no styles", () => {

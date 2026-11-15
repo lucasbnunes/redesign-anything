@@ -3,10 +3,7 @@ import { selectActiveRules } from "@redesign-anything/shared";
 import { Window } from "happy-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readStyleCache, writeStyleCache } from "./cache";
-import {
-	OWNED_STYLE_SELECTOR,
-	REDESIGN_ID_ATTRIBUTE,
-} from "./injector";
+import { OWNED_STYLE_SELECTOR, REDESIGN_ID_ATTRIBUTE } from "./injector";
 import {
 	type ChromeStorageLike,
 	PAUSED_ORIGINS_STORAGE_KEY,
@@ -153,13 +150,15 @@ describe("content startup", () => {
 		// The cache restoration is synchronous with startup.
 		expect(ownedIds()).toEqual(["rule-a"]);
 		expect(ownedCss()).toEqual(["body { color: cached; }"]);
-		expect(
-			ownedStyles()[0]?.getAttribute(REDESIGN_ID_ATTRIBUTE),
-		).toBe("rule-a");
+		expect(ownedStyles()[0]?.getAttribute(REDESIGN_ID_ATTRIBUTE)).toBe(
+			"rule-a",
+		);
 		expect(document.querySelector("#crxjs-app")).toBeNull();
 
 		chrome.resolve(
-			storageState([makeRule({ id: "rule-a", css: "body { color: stored; }" })]),
+			storageState([
+				makeRule({ id: "rule-a", css: "body { color: stored; }" }),
+			]),
 		);
 
 		return vi
@@ -182,12 +181,20 @@ describe("content startup", () => {
 		const storedRules = [
 			makeRule({ id: "rule-a", css: "body { color: stored; }" }),
 			makeRule({ id: "rule-c", css: "body { color: green; }", priority: 5 }),
-			makeRule({ id: "rule-d", css: "html { scroll-behavior: smooth; }", priority: -5 }),
+			makeRule({
+				id: "rule-d",
+				css: "html { scroll-behavior: smooth; }",
+				priority: -5,
+			}),
 		];
 		const handle = start(staticChrome(storageState(storedRules)));
 
 		const expected = selectActiveRules(storedRules, URL);
-		expect(expected.map((rule) => rule.id)).toEqual(["rule-d", "rule-a", "rule-c"]);
+		expect(expected.map((rule) => rule.id)).toEqual([
+			"rule-d",
+			"rule-a",
+			"rule-c",
+		]);
 
 		await vi.waitFor(() => {
 			expect(ownedIds()).toEqual(expected.map((rule) => rule.id));
@@ -202,15 +209,21 @@ describe("content startup", () => {
 
 		// The elements are the exact last children of the root, in order.
 		const order = Array.from(document.documentElement.children);
-		expect(order.slice(-expected.length).map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE))).toEqual(
-			expected.map((rule) => rule.id),
-		);
+		expect(
+			order
+				.slice(-expected.length)
+				.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+		).toEqual(expected.map((rule) => rule.id));
 
 		// No duplicate rule element survives.
 		expect(new Set(ownedIds()).size).toBe(ownedIds().length);
 
 		// The authoritative state refreshed the origin cache.
-		const refreshed = readStyleCache({ storage: window.localStorage, origin: ORIGIN, url: URL });
+		const refreshed = readStyleCache({
+			storage: window.localStorage,
+			origin: ORIGIN,
+			url: URL,
+		});
 		expect(refreshed.cache?.rules.map((rule) => rule.id)).toEqual([
 			"rule-d",
 			"rule-a",
@@ -233,7 +246,11 @@ describe("content startup", () => {
 		expect(handle.injector.paused).toBe(true);
 		await vi.waitFor(() => {
 			expect(
-				readStyleCache({ storage: window.localStorage, origin: ORIGIN, url: URL }).cache?.paused,
+				readStyleCache({
+					storage: window.localStorage,
+					origin: ORIGIN,
+					url: URL,
+				}).cache?.paused,
 			).toBe(true);
 		});
 
@@ -281,7 +298,8 @@ describe("content startup", () => {
 					makeRule({ id: "rule-a", css: "body { color: deferred; }" }),
 				]),
 			),
-			MutationObserver: win.MutationObserver as unknown as typeof MutationObserver,
+			MutationObserver:
+				win.MutationObserver as unknown as typeof MutationObserver,
 			eventTarget: new EventTarget(),
 		});
 

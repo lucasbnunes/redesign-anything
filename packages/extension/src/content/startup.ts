@@ -7,7 +7,8 @@ import {
 	selectCachedRules,
 	writeStyleCache,
 } from "./cache";
-import { StyleInjector } from "./injector";
+import { type ReconciliationToken, StyleInjector } from "./injector";
+import { DocumentRootObserver } from "./root-observer";
 
 /** The extension-storage key that holds every stored rule. */
 export const RULES_STORAGE_KEY = "rules";
@@ -164,9 +165,9 @@ export function parsePausedOrigins(value: unknown): string[] {
  * 2. Start authoritative `chrome.storage.local` reconciliation immediately,
  *    without waiting for `DOMContentLoaded`.
  * 3. Register storage, DOM, and navigation listener wiring.
- * 4. If `document.documentElement` does not exist yet, observe document child
- *    additions and attach the already-computed state as soon as the root
- *    exists.
+ * 4. Observe the document root for host mutations and replacement. If
+ *    `document.documentElement` does not exist yet, the same observer attaches
+ *    the already-computed state as soon as the root exists.
  *
  * The injector keeps the computed state even while no root exists, so cache
  * restoration and the storage result both attach correctly at the first
@@ -197,21 +198,20 @@ export function startContentScript(
 	);
 
 	/**
-	 * Reconcile the page against authoritative extension storage.
+	 * Read authoritative storage for one generation-protected request.
 	 *
-	 * The read is generation protected: a slower earlier read can never
-	 * overwrite a newer result. The URL and origin are captured when the
-	 * request starts, so the result always answers the request that created
-	 * it. A successful commit refreshes the origin cache on a best-effort
-	 * basis without changing extension storage.
+	 * The URL and origin are captured when the request starts, so the result
+	 * always answers the request that created it. A successful commit
+	 * refreshes the origin cache on a best-effort basis without changing
+	 * extension storage.
 	 */
-	const reconcile = async (): Promise<void> => {
+	const reconcileFrom = async (
+		token: ReconciliationToken,
+		requestLocation: ContentLocation,
+	): Promise<void> => {
 		if (chromeStorage === undefined) {
 			return;
 		}
-
-		const requestLocation = getLocation();
-		const token = injector.beginReconciliation(requestLocation.href);
 
 		let data: Record<string, unknown>;
 		try {
@@ -243,12 +243,27 @@ export function startContentScript(
 		);
 	};
 
+	/**
+	 * Reconcile the page against authoritative extension storage.
+	 *
+	 * The read is generation protected: a slower earlier read can never
+	 * overwrite a newer result.
+	 */
+	const reconcile = async (): Promise<void> => {
+		if (chromeStorage === undefined) {
+			return;
+		}
+
+		const requestLocation = getLocation();
+		const token = injector.beginReconciliation(requestLocation.href);
+		await reconcileFrom(token, requestLocation);
+	};
+
 	// 2. Start authoritative reconciliation immediately.
 	void reconcile();
 
-	// 3. Register listener wiring. The full storage, mutation, and navigation
-	// behavior is completed in later tasks; each listener funnels into the same
-	// reconciliation and convergence path.
+	// 3. Register listener wiring. Each listener funnels into the same
+	// convergence and reconciliation path.
 	const onStorageChanged: StorageChangedListener = (changes, areaName) => {
 		if (areaName !== "local") {
 			return;
@@ -264,8 +279,39 @@ export function startContentScript(
 
 	chromeStorage?.onChanged?.addListener(onStorageChanged);
 
+	/**
+	 * Handle a same-document navigation.
+	 *
+	 * The URL is read at event delivery. A new generation is opened
+	 * immediately, the cached rule data is converged synchronously for that
+	 * URL, and only then does the authoritative storage read start. The same
+	 * token protects both commits, so a pre-navigation response is discarded
+	 * when it resolves late.
+	 */
 	const onNavigation = (): void => {
-		void reconcile();
+		const requestLocation = getLocation();
+		const token = injector.beginReconciliation(requestLocation.href);
+
+		const cached = readStyleCache(
+			buildCacheScope(
+				cacheStorage,
+				requestLocation.origin,
+				requestLocation.href,
+			),
+		);
+		const selection =
+			cached.cache === null
+				? {
+						paused: injector.paused,
+						rules: selectActiveRules(
+							injector.currentRules,
+							requestLocation.href,
+						),
+					}
+				: selectCachedRules(cached.cache, requestLocation.href);
+
+		injector.commit(token, selection.rules, selection.paused);
+		void reconcileFrom(token, requestLocation);
 	};
 
 	eventTarget.addEventListener("popstate", onNavigation);
@@ -275,21 +321,14 @@ export function startContentScript(
 		.navigation;
 	navigation?.addEventListener("currententrychange", onNavigation);
 
-	// 4. Defer attachment only until the document root exists.
-	let rootObserver: MutationObserver | null = null;
-	if (document.documentElement === null) {
-		rootObserver = new Observer(() => {
-			if (document.documentElement === null) {
-				return;
-			}
-			rootObserver?.disconnect();
-			rootObserver = null;
-			injector.converge();
-		});
-		rootObserver.observe(document, { childList: true });
-	} else {
+	// 4. Observe the document root. The observer follows root creation,
+	// replacement, and every relevant subtree change, and re-runs convergence
+	// against the last committed state.
+	const rootObserver = new DocumentRootObserver(document, Observer, () => {
 		injector.converge();
-	}
+	});
+	rootObserver.start();
+	injector.converge();
 
 	return {
 		injector,
@@ -299,8 +338,7 @@ export function startContentScript(
 			eventTarget.removeEventListener("popstate", onNavigation);
 			eventTarget.removeEventListener("hashchange", onNavigation);
 			navigation?.removeEventListener("currententrychange", onNavigation);
-			rootObserver?.disconnect();
-			rootObserver = null;
+			rootObserver.disconnect();
 		},
 	};
 }

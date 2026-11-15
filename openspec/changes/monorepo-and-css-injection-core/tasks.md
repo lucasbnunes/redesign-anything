@@ -21,8 +21,8 @@
 ## 4. Add authoritative reconciliation and page-lifecycle protection
 
 - [x] 4.1 Add generation-protected `chrome.storage.local` reads with per-record validation, `pausedOrigins` handling, active URL selection, best-effort cache refresh, and local-area storage-change listeners; verify tests cover changed CSS, invalid records beside valid ones, pause/resume without enabled-flag changes, open-page updates, write failures, and out-of-order promise completion.
-- [ ] 4.2 Add document/root mutation observation that reattaches removed rules, restores the cascade after host style/link additions, handles root replacement, and avoids unnecessary writes; verify asynchronous DOM tests prove recovery, no duplicates, correct final tail order, and a settled observer.
-- [ ] 4.3 Add Navigation API, `popstate`, and `hashchange` reconciliation with immediate cached-state convergence followed by authoritative reads; verify route tests cover `pushState`, `replaceState`, traversal/fragment events, newly matching rules, removed rules, cascade order, and stale pre-navigation responses.
+- [x] 4.2 Add document/root mutation observation that reattaches removed rules, restores the cascade after host style/link additions, handles root replacement, and avoids unnecessary writes; verify asynchronous DOM tests prove recovery, no duplicates, correct final tail order, and a settled observer.
+- [x] 4.3 Add Navigation API, `popstate`, and `hashchange` reconciliation with immediate cached-state convergence followed by authoritative reads; verify route tests cover `pushState`, `replaceState`, traversal/fragment events, newly matching rules, removed rules, cascade order, and stale pre-navigation responses.
 
 ## 5. Verify the integrated Chrome extension
 

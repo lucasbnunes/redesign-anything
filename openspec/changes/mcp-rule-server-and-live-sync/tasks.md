@@ -40,5 +40,5 @@
 
 ## 7. End-to-end verification
 
-- [ ] 7.1 Run `npm run check`, `npm run typecheck`, `npm test`, and `npm run build` from the repository root; confirm all shared, MCP server, and extension tests pass, no existing Slice 1 tests regress, and the extension release build still contains document-start injection plus the new background worker.
+- [x] 7.1 Run `npm run check`, `npm run typecheck`, `npm test`, and `npm run build` from the repository root; confirm all shared, MCP server, and extension tests pass, no existing Slice 1 tests regress, and the extension release build still contains document-start injection plus the new background worker.
 - [ ] 7.2 Perform the documented temporary-data-dir Chrome/MCP smoke test: connect an MCP client and unpacked extension, create and patch matching CSS, check immediate page changes, exercise toggle/revert/delete and external CSS editing, stop/restart the leader with an idle follower, and verify offline styling plus reconciled state after reconnect without duplicate revisions.

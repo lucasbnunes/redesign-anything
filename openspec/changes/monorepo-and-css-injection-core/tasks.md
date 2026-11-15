@@ -14,7 +14,7 @@
 
 ## 3. Build synchronous cache restoration and DOM convergence
 
-- [ ] 3.1 Implement the versioned `__redesign_anything_cache__` schema and guarded origin-storage adapter with origin checks and all-or-nothing parsing; add DOM tests for valid, stale-origin, malformed, unavailable, and quota-failing storage and verify each produces the required safe result.
+- [x] 3.1 Implement the versioned `__redesign_anything_cache__` schema and guarded origin-storage adapter with origin checks and all-or-nothing parsing; add DOM tests for valid, stale-origin, malformed, unavailable, and quota-failing storage and verify each produces the required safe result.
 - [ ] 3.2 Replace the React content entry with a lightweight `main.ts` plus content-local cache/injector modules that synchronously restore matching cached rules in cascade order and defer attachment only until `document.documentElement` exists; verify tests observe the style elements before the mocked `chrome.storage.local` promise resolves and no UI module is imported.
 - [ ] 3.3 Implement idempotent convergence to `style[data-redesign-id]` elements with CSS updates, stale removal, deduplication, and exact tail ordering; add DOM tests for cache-to-storage differences and verify the final elements, text, attributes, and order exactly match the selected rule set.
 

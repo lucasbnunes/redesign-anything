@@ -31,3 +31,5 @@ packages/extension/release
 *.njsproj
 *.sln
 *.sw?
+
+temp/

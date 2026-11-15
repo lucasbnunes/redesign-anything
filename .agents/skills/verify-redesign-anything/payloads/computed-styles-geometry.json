@@ -1,0 +1,4 @@
+{
+	"selector": "#geometry-box",
+	"properties": ["width", "height", "display"]
+}

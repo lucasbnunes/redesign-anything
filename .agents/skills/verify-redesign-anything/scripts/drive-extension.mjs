@@ -10,10 +10,21 @@
  *   node drive-extension.mjs probe  --target <id> [--out <file>]
  *   node drive-extension.mjs screenshot --target <id> --file <path.png>
  *   node drive-extension.mjs targets
+ *   node drive-extension.mjs tabs [--out <file>]
+ *   node drive-extension.mjs activate --tab <chromeTabId> | --target <cdpTargetId>
  *   node drive-extension.mjs stop
  *
  * `probe` is the standard read: injected style tags, computed color of the
  * `[data-probe]` element, and the zero-FOUC localStorage cache summary.
+ *
+ * `tabs` maps numeric Chrome tab IDs (the IDs `list_tabs` and `capture_screenshot`
+ * accept) to string CDP target IDs (the IDs every other command accepts). The
+ * mapping matches URLs exactly, so open fixture tabs with distinct query
+ * strings when a run needs more than one.
+ *
+ * `screenshot` uses CDP `Page.captureScreenshot`; it does not exercise the MCP
+ * `capture_screenshot` tool, which goes through the extension and Chrome's
+ * capture quota.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -114,6 +125,171 @@ async function withTargetSession(state, targetId, fn) {
 	} finally {
 		cdp.close();
 	}
+}
+
+/** The expression run inside the extension service worker to read Chrome tabs. */
+const CHROME_TABS_EXPRESSION = `(async () => {
+  const tabs = await chrome.tabs.query({});
+  return tabs.map((tab) => ({
+    tabId: tab.id ?? null,
+    windowId: tab.windowId ?? null,
+    url: typeof tab.url === "string" ? tab.url : "",
+    title: typeof tab.title === "string" ? tab.title : "",
+    active: tab.active === true,
+  }));
+})()`;
+
+/** Find the extension's service worker target (the only Chrome-tab oracle). */
+async function serviceWorkerTarget(state) {
+	const targets = await allTargets(state);
+	const worker = targets.find(
+		(item) => item.type === "service_worker" && item.url.includes("service-worker-loader.js"),
+	);
+	if (!worker) {
+		throw new Error(
+			`No extension service worker target. Loaded targets: ${targets.map((item) => `${item.type} ${item.url}`).join("; ") || "none"}. Run \`drive-extension.mjs launch\` and check the extension build.`,
+		);
+	}
+	return worker;
+}
+
+/** Read Chrome tab metadata through the extension service worker. */
+async function chromeTabs(state) {
+	const worker = await serviceWorkerTarget(state);
+	const value = await evaluate(state, worker.id, CHROME_TABS_EXPRESSION);
+	return Array.isArray(value) ? value : [];
+}
+
+/**
+ * Pair numeric Chrome tab IDs with string CDP target IDs.
+ *
+ * URLs are matched exactly and each CDP page is used at most once, so two tabs
+ * with the same URL cannot be told apart. Open fixture tabs with distinct
+ * query strings (`?tab=a`, `?tab=b`) when the mapping must be deterministic.
+ */
+function mapChromeTabs(tabs, targets) {
+	const pages = targets.filter((target) => target.type === "page");
+	const used = new Set();
+	return tabs.map((tab) => {
+		const match = pages.find((page) => !used.has(page.id) && page.url === tab.url);
+		if (match) {
+			used.add(match.id);
+		}
+		return {
+			...tab,
+			cdpTargetId: match ? match.id : null,
+			cdpTargetTitle: match ? match.title : null,
+		};
+	});
+}
+
+async function listTabs(state, out) {
+	const tabs = await chromeTabs(state);
+	const targets = await allTargets(state);
+	const mapping = mapChromeTabs(tabs, targets);
+	const payload = {
+		ok: true,
+		chromeTabs: tabs,
+		cdpPageTargets: targets
+			.filter((target) => target.type === "page")
+			.map((target) => ({ id: target.id, url: target.url, title: target.title })),
+		mapping,
+		unmapped: mapping.filter((entry) => entry.cdpTargetId === null).map((entry) => entry.tabId),
+	};
+	const text = `${JSON.stringify(payload, null, 2)}\n`;
+	if (out) {
+		fs.writeFileSync(out, text);
+	}
+	process.stdout.write(text);
+}
+
+/**
+ * Activate one tab deterministically over CDP.
+ *
+ * The caller names either the numeric Chrome tab ID (mapped to its CDP target)
+ * or a CDP target ID directly. Success requires the extension to report that
+ * tab active afterwards, so a silent no-op is not reported as activation.
+ */
+async function activate(state, options, out) {
+	const tabs = await chromeTabs(state);
+	const targets = await allTargets(state);
+	const mapping = mapChromeTabs(tabs, targets);
+	const before = mapping
+		.filter((entry) => entry.active)
+		.map((entry) => ({ tabId: entry.tabId, windowId: entry.windowId, url: entry.url }));
+
+	let entry;
+	if (options["--tab"] !== undefined) {
+		if (options["--tab"] === true) {
+			throw new Error("--tab needs a numeric Chrome tab ID value");
+		}
+		const tabId = Number(options["--tab"]);
+		if (!Number.isInteger(tabId) || tabId <= 0) {
+			throw new Error(
+				`--tab needs a positive numeric Chrome tab ID (from \`tabs\` or \`list_tabs\`), not ${JSON.stringify(options["--tab"])}. A CDP target ID is a string; use --target for it.`,
+			);
+		}
+		entry = mapping.find((item) => item.tabId === tabId);
+		if (!entry) {
+			throw new Error(
+				`Chrome tab ${tabId} is not open. Known tab IDs: ${mapping.map((item) => item.tabId).join(", ") || "none"}.`,
+			);
+		}
+		if (!entry.cdpTargetId) {
+			throw new Error(
+				`Chrome tab ${tabId} (${entry.url || "no URL"}) has no CDP page target. Restricted pages cannot be activated over CDP.`,
+			);
+		}
+	} else if (options["--target"] !== undefined) {
+		if (options["--target"] === true) {
+			throw new Error("--target needs a string CDP target ID value");
+		}
+		const targetId = options["--target"];
+		entry = mapping.find((item) => item.cdpTargetId === targetId);
+		if (!entry) {
+			throw new Error(
+				`CDP target ${targetId} is not a mapped page. Run \`tabs\` first; target IDs are strings, Chrome tab IDs are numbers.`,
+			);
+		}
+	} else {
+		throw new Error("activate needs --tab <chromeTabId> or --target <cdpTargetId>");
+	}
+
+	await withTargetSession(state, entry.cdpTargetId, async (cdp) => {
+		await cdp.send("Page.bringToFront");
+	});
+
+	const deadline = Date.now() + 5_000;
+	let after = null;
+	while (Date.now() < deadline) {
+		const current = await chromeTabs(state);
+		const active = current.find((tab) => tab.tabId === entry.tabId && tab.active === true);
+		if (active) {
+			after = { tabId: active.tabId, windowId: active.windowId, url: active.url };
+			break;
+		}
+		await sleep(100);
+	}
+	if (after === null) {
+		throw new Error(
+			`Tab ${entry.tabId} did not become active within 5s; the extension still reports another active tab.`,
+		);
+	}
+
+	const payload = {
+		ok: true,
+		via: "cdp",
+		tabId: entry.tabId,
+		targetId: entry.cdpTargetId,
+		windowId: entry.windowId,
+		before,
+		after,
+	};
+	const text = `${JSON.stringify(payload, null, 2)}\n`;
+	if (out) {
+		fs.writeFileSync(out, text);
+	}
+	process.stdout.write(text);
 }
 
 async function launch() {
@@ -399,12 +575,28 @@ try {
 			);
 			break;
 		}
+		case "tabs": {
+			const state = loadState();
+			if (!state.chrome || !isAlive(state.chrome.pid)) {
+				fail("Chrome is not running. Run `node drive-extension.mjs launch` first.");
+			}
+			await listTabs(state, argv["--out"]);
+			break;
+		}
+		case "activate": {
+			const state = loadState();
+			if (!state.chrome || !isAlive(state.chrome.pid)) {
+				fail("Chrome is not running. Run `node drive-extension.mjs launch` first.");
+			}
+			await activate(state, argv, argv["--out"]);
+			break;
+		}
 		case "stop":
 			await stop();
 			break;
 		default:
 			process.stderr.write(
-				"Usage: node drive-extension.mjs launch|open|eval|probe|screenshot|targets|stop\n",
+				"Usage: node drive-extension.mjs launch|open|activate|eval|probe|reload|screenshot|tabs|targets|stop\n",
 			);
 			process.exit(2);
 	}

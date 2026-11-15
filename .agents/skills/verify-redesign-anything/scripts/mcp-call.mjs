@@ -11,11 +11,22 @@
  * Usage:
  *   node mcp-call.mjs --data-dir <dir> <tool> ['<json arguments>']
  *                    [--out <file>] [--hold <ms>] [--pid-file <path>]
+ *                    [--image-out <dir-or-file.png>]
+ *
+ * `--image-out` writes image blocks returned by a tool (for example
+ * `capture_screenshot`) as decoded PNG files. Give a directory to keep the
+ * skill's `capture-<stamp>.png` naming (or `<out-basename>-image-1.png` when
+ * `--out` is also set), or a `.png` path for exactly one image. Without it the
+ * image is decoded and measured but not written.
+ *
+ * Image base64 is never printed or saved inside the JSON: both the console
+ * summary and the `--out` file replace `data` with `{ mimeType, bytes, savedTo }`.
  *
  * Exit codes: 0 tool result ok, 1 tool error / call failure, 2 usage/timeout.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import {
 	fail,
 	isAlive,
@@ -44,7 +55,113 @@ function parseArgv(argv) {
 	return options;
 }
 
-async function callTool({ dataDir, tool, args, holdMs, pidFile, out }) {
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function timestamp() {
+	return new Date().toISOString().replace(/[-:]/g, "").replace(/\..*$/, "");
+}
+
+/** Decide where each returned image block should be written. */
+function imageTargets(count, imageOut, out) {
+	if (imageOut === undefined || imageOut === false) {
+		return null;
+	}
+
+	let directory;
+	let singleFile = null;
+	if (typeof imageOut === "string" && /\.png$/i.test(imageOut)) {
+		if (count > 1) {
+			throw new Error("--image-out names one .png file but the tool returned several images");
+		}
+		singleFile = path.resolve(imageOut);
+		directory = path.dirname(singleFile);
+	} else if (typeof imageOut === "string") {
+		directory = path.resolve(imageOut);
+	} else {
+		const state = loadState();
+		if (!state.evidenceDir) {
+			throw new Error(
+				"--image-out without a path needs a recorded evidence directory; run `server.mjs start` first",
+			);
+		}
+		directory = state.evidenceDir;
+	}
+
+	fs.mkdirSync(directory, { recursive: true });
+	const base = out
+		? path.basename(out).replace(/\.json$/i, "")
+		: `capture-${timestamp()}`;
+	const files = [];
+	for (let index = 0; index < count; index += 1) {
+		if (singleFile !== null) {
+			files.push(singleFile);
+		} else if (count === 1) {
+			files.push(path.join(directory, `${base}.png`));
+		} else {
+			files.push(path.join(directory, `${base}-image-${index + 1}.png`));
+		}
+	}
+	return files;
+}
+
+/**
+ * Decode image content blocks, optionally save them, and strip base64.
+ *
+ * Returns the same shape with every image block reduced to
+ * `{ type, mimeType, bytes, savedTo? }`, so neither the console nor the `--out`
+ * JSON ever carries a base64 payload.
+ */
+function persistImages(result, options) {
+	if (!Array.isArray(result)) {
+		return result;
+	}
+	const blocks = result.filter(
+		(block) => block && block.type === "image" && typeof block.data === "string",
+	);
+	if (blocks.length === 0) {
+		return result;
+	}
+
+	const files = imageTargets(blocks.length, options.imageOut, options.out);
+	const seen = [];
+	let index = 0;
+	for (const block of result) {
+		if (!block || block.type !== "image" || typeof block.data !== "string") {
+			continue;
+		}
+		const bytes = Buffer.from(block.data, "base64");
+		if (bytes.length < PNG_SIGNATURE.length || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
+			throw new Error("Image content is not a decodable PNG");
+		}
+		const savedTo = files ? files[index] : null;
+		if (savedTo) {
+			fs.writeFileSync(savedTo, bytes);
+		}
+		seen.push({
+			mimeType: block.mimeType,
+			bytes: bytes.length,
+			...(savedTo ? { savedTo } : {}),
+		});
+		index += 1;
+	}
+
+	index = 0;
+	return result.map((block) => {
+		if (!block || block.type !== "image" || typeof block.data !== "string") {
+			return block;
+		}
+		const image = seen[index];
+		index += 1;
+		return {
+			type: "image",
+			mimeType: image.mimeType,
+			bytes: image.bytes,
+			...(image.savedTo ? { savedTo: image.savedTo } : {}),
+		};
+	});
+}
+
+async function callTool({ dataDir, tool, args, holdMs, pidFile, out, imageOut }) {
 	if (!dataDir) {
 		process.stderr.write("Missing --data-dir <dir>\n");
 		process.exit(2);
@@ -169,13 +286,22 @@ async function callTool({ dataDir, tool, args, holdMs, pidFile, out }) {
 		child.removeAllListeners("exit");
 
 		const result = response.result;
+		const rawResult = result?.structuredContent ?? result?.content ?? null;
+		let safeResult;
+		try {
+			safeResult = persistImages(rawResult, { imageOut, out });
+		} catch (error) {
+			finish(
+				{ ok: false, tool, error: "image_save_failed", detail: error.message },
+				1,
+			);
+			return;
+		}
 		const payload = {
 			ok: Boolean(result) && !result.isError,
 			tool,
 			serverInfo: init.result?.serverInfo,
-			...(result?.structuredContent
-				? { result: result.structuredContent }
-				: { result: result?.content ?? null }),
+			result: safeResult,
 			...(result?.isError ? { errorText: result.content?.[0]?.text } : {}),
 		};
 
@@ -199,7 +325,7 @@ const argv = parseArgv(process.argv.slice(2));
 const [tool, argsJson] = argv.positional;
 if (!tool) {
 	process.stderr.write(
-		"Usage: node mcp-call.mjs --data-dir <dir> <tool> ['<json args>'] [--args-file <path>] [--out <file>] [--hold <ms>] [--pid-file <path>]\n",
+		"Usage: node mcp-call.mjs --data-dir <dir> <tool> ['<json args>'] [--args-file <path>] [--out <file>] [--image-out <dir-or-file.png>] [--hold <ms>] [--pid-file <path>]\n",
 	);
 	process.exit(2);
 }
@@ -228,4 +354,5 @@ await callTool({
 	holdMs: argv["--hold"] ? Number(argv["--hold"]) : 0,
 	pidFile: argv["--pid-file"],
 	out: argv["--out"],
+	imageOut: argv["--image-out"],
 });

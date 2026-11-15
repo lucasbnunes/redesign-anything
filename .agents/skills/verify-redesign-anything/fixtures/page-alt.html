@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>Redesign Anything alternate fixture</title>
+	<style>
+		body { font-family: system-ui, sans-serif; }
+	</style>
+</head>
+<body>
+	<header id="alt-header">
+		<h1 id="alt-marker" data-probe>Alternate fixture heading</h1>
+	</header>
+	<main id="alt-main" aria-label="Alternate fixture main">
+		<p data-probe-para>
+			A second fixture document on the same origin, used to prove that an
+			explicit tab target is inspected and captured instead of the currently
+			active tab.
+		</p>
+		<section class="cards">
+			<article class="card">Alt card one</article>
+			<article class="card">Alt card two</article>
+		</section>
+	</main>
+</body>
+</html>

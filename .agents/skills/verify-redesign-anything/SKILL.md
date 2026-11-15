@@ -7,10 +7,11 @@ description: Launch and verify Redesign Anything end to end — the Chrome MV3 e
 
 ## The app and its surfaces
 
-Redesign Anything is a Chrome Manifest V3 extension plus an MCP server. The user asks an MCP-capable agent to redesign a web page; the agent creates/updates CSS rules through the MCP server's seven rule tools (`list_rules`, `get_rule`, `upsert_rule`, `patch_rule_css`, `toggle_rule`, `delete_rule`, `revert_rule`); the server persists rules to disk and broadcasts them; the extension applies matching rules to pages, including offline.
+Redesign Anything is a Chrome Manifest V3 extension plus an MCP server. The user asks an MCP-capable agent to redesign a web page; the agent creates/updates CSS rules through the MCP server's seven rule tools (`list_rules`, `get_rule`, `upsert_rule`, `patch_rule_css`, `toggle_rule`, `delete_rule`, `revert_rule`), inspects the page and captures images with four browser tools (`list_tabs`, `inspect_dom`, `get_computed_styles`, `capture_screenshot`); the server persists rules to disk and broadcasts them; the extension applies matching rules to pages, including offline.
 
 - **Primary user surface**: the extension injecting `<style data-redesign-id>` tags into matching pages. The popup and side panel are still CRXJS scaffold placeholders (Slices 4–5 not built) — there is no UI to verify yet.
 - **Companion surface**: the MCP server CLI (`node packages/mcp-server/dist/index.js --data-dir <dir>`), stdio MCP transport.
+- Browser tools answer only while exactly one extension is connected to the leader. They resolve a numeric Chrome `tabId` (or the active tab in the last-focused normal window), inspect or capture that tab, and never fall back to another tab.
 - The extension hardwires `ws://127.0.0.1:43120/ws`; the bridge binds `127.0.0.1:43120` (HTTP `/rpc`, WS `/ws` and `/follower`). No port flag exists.
 
 ## Launch
@@ -26,7 +27,7 @@ npm run build   # once per checkout; writes packages/extension/dist and packages
 3. **Fixture page server** (background task): `node .agents/skills/verify-redesign-anything/scripts/fixture-server.mjs start` — ready when it prints ok with `port: 43121`. Content scripts only match `http`/`https`, so never try `file://` pages.
 4. **Chrome with the extension** (background task): `node .agents/skills/verify-redesign-anything/scripts/drive-extension.mjs launch` — ready when it prints a `debugPort`; it waits for the DevTools endpoint. Headless Chromium with the unpacked extension from `packages/extension/dist` and a fresh profile.
 
-Ready means all four are true: doctor green (rerun after launch; it recognizes the skill's recorded leader and fixture), `server.mjs status` shows `bridgePortOwner` equal to the leader PID, the fixture URL answers, and `drive-extension.mjs targets` lists the extension's `service-worker-loader.js` target.
+Ready means all four are true: doctor green (rerun after launch; it recognizes the skill's recorded leader and fixture), `server.mjs status` shows `bridgePortOwner` equal to the leader PID, the fixture URL answers, and `drive-extension.mjs targets` lists the extension's `service-worker-loader.js` target. For browser tools, also run `drive-extension.mjs tabs`: every fixture tab needs a `cdpTargetId`, and exactly one extension must be connected.
 
 **Chrome binary trap**: branded Google Chrome ignores `--load-extension` since v137 — the launch "succeeds" but no extension loads and probes find no style tags. The helper prefers Playwright's cached Chromium (`%LOCALAPPDATA%\ms-playwright\chromium-*\chrome-win*\chrome.exe`); override with `REDESIGN_VERIFY_CHROME`. If only branded Chrome exists, extension verification is impossible — report it, do not fake it.
 
@@ -50,12 +51,15 @@ It answers: are the builds present, who owns port 43120 (our leader / another Re
 
 All helpers are dependency-free Node scripts in `scripts/`. `node <helper> --help`-style usage errors print the synopsis.
 
-- **MCP tool calls**: `scripts/mcp-call.mjs --data-dir <dir> [--args-file <json>] <tool>` — spawns the built server binary (follower when the leader owns the port, forwarding over `/rpc`; standalone leader otherwise), performs the MCP handshake, calls one tool, prints JSON, exits 0/1 by tool success. Put complex arguments in a JSON file and pass it with `--args-file` (shell quoting on Windows eats inline JSON; the file may carry a BOM, which is stripped). Ready-made payloads live in `payloads/`.
+- **MCP tool calls**: `scripts/mcp-call.mjs --data-dir <dir> [--args-file <json>] [--out <file>] [--image-out <dir-or-file.png>] <tool>` — spawns the built server binary (follower when the leader owns the port, forwarding over `/rpc`; standalone leader otherwise), performs the MCP handshake, calls one tool, prints JSON, exits 0/1 by tool success. Put complex arguments in a JSON file and pass it with `--args-file` (shell quoting on Windows eats inline JSON; the file may carry a BOM, which is stripped). Ready-made payloads live in `payloads/`. Image-returning tools (`capture_screenshot`) must use `--image-out`: the PNG is decoded into `evidence/<runId>/` (or the given path), and both the console summary and `--out` JSON replace base64 with `{mimeType, bytes, savedTo}`.
 - **Page checks**: `scripts/drive-extension.mjs open --url <url>` returns a `targetId`; `probe --target <id> [--out <file>]` reads the injected `<style data-redesign-id>` tags, the computed color of `[data-probe]`, and the zero-FOUC localStorage cache (`__redesign_anything_cache__`); `eval --target <id> --expression '<js>'` runs arbitrary page JS (or service-worker JS — service workers appear in `targets` output); `reload`, `screenshot --file`, `targets`, `stop`.
+- **Tab mapping and activation**: `scripts/drive-extension.mjs tabs [--out <file>]` reads Chrome tabs through the extension service worker and maps each numeric `tabId` (the ID `list_tabs` and browser MCP tools accept) to its string CDP `targetId` (the ID every `--target` flag accepts). `activate --tab <chromeTabId> [--out <file>]` (or `--target <cdpTargetId>`) brings that tab to the front over CDP and fails unless the extension reports it active. URL matching is exact, so open fixture tabs with distinct query strings (`?tab=a`, `?tab=b`) when the mapping matters.
 - **Server lifecycle**: `scripts/server.mjs start|stop|status`. `status` is the liveness oracle: `bridgePortOwner` must equal `state.leader.pid` before any live-sync step.
 - **Fixture lifecycle**: `scripts/fixture-server.mjs start|stop|status`.
 
-Prefer stable handles: the fixture page's `data-probe` / `data-probe-para` attributes and `[data-redesign-id]` style tags over positions; rule ids returned by tool calls over names; the extension's SW URL fragment `service-worker-loader.js` over target indexes.
+Prefer stable handles: the fixture page's `data-probe` / `data-probe-para` attributes and `[data-redesign-id]` style tags over positions; rule ids returned by tool calls over names; numeric Chrome tab ids from `list_tabs` over CDP target indexes, but always map them with `tabs` before driving a specific page.
+
+`drive-extension.mjs screenshot` captures through CDP directly. It does not prove the MCP `capture_screenshot` tool: no quota gate, no temporary activation, no redesign suppression. Use it only as an independent page reference next to MCP images.
 
 ## Evidence
 
@@ -67,6 +71,7 @@ Proof standards:
 - Capture both the action and the resulting state: keep the mcp-call output (rule id, version, revision count) *and* the probe/screenshot that shows the page change.
 - Verify side effects on disk alongside visible state: `rules.json`, `styles/<hex-encoded-id>.css`, and `history/<hex-encoded-id>/<version>.css` under the data dir are a second, read-only view of every rule claim.
 - Re-read with a second command (e.g. `get_rule` after `upsert_rule`, probe after reload) before declaring success.
+- Browser proof pairs the MCP response with independent page evidence: `tabs` snapshots for activation/restoration, `eval` of the fixture widget hook and computed color, `probe` after each capture, and the MCP PNG saved by `--image-out`.
 - Artifacts survive cleanup. After teardown, list `evidence/<runId>/` to confirm.
 
 ## Cleanup
@@ -88,3 +93,5 @@ Each stop kills only the PID this skill recorded in `state.json` — never kill 
 - `patch_rule_css` uses `replacement` in each patch, not `replace` (PLAN.md still says `replace`).
 - Chrome loads the extension only from `packages/extension/dist`; run `npm run build` after any source change or you verify stale code.
 - PowerShell mangles inline JSON — always use `--args-file` files for tool arguments.
+- A numeric Chrome `tabId` and a string CDP `targetId` are different namespaces; use `tabs` to map them, and never pass one where the other is expected. `tabs` reads Chrome through the extension service worker; if it reports no `service-worker-loader.js` target, open or reload a fixture tab to wake the worker.
+- Browser tools need exactly one connected extension. A second browser running the extension makes them fail with `ambiguous_extension`; an extension that has not reconnected after a leader restart makes them fail with `extension_unavailable`. Neither is a reason to target another tab or kill an unknown process.

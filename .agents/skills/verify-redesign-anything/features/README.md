@@ -15,7 +15,10 @@ This directory is the maintained source for verifying the user-facing behavior o
 ## Driving conventions
 
 - Rule operations go through `scripts/mcp-call.mjs` with `--args-file` payloads from `../payloads/`.
+- Browser operations use the same helper: `list_tabs`, `inspect_dom`, `get_computed_styles`, and `capture_screenshot` are MCP tools that reach the extension through the leader. Screenshot calls must pass `--image-out <evidence-dir>`; images never appear as base64 in console output or JSON evidence.
 - Page state is read through `scripts/drive-extension.mjs probe` (style tags, computed color of `[data-probe]`, the zero-FOUC cache) — never by trusting a tool's return value alone.
+- `scripts/drive-extension.mjs tabs` maps numeric Chrome `tabId` values (used by the MCP browser tools) to string CDP target ids (used by `--target`). Never mix the two; open fixture tabs with distinct query strings when the mapping must be deterministic.
+- `scripts/drive-extension.mjs screenshot` is a direct CDP page capture. It is a reference image only and does not prove the MCP `capture_screenshot` tool.
 - The disk store is the second read-only view of every rule claim: `rules.json`, `styles/`, and `history/` under the data dir.
 - Replace `<RULE_ID>` placeholders in payload files with the id returned by `upsert_rule`.
 - Wait 1–2 s after a rule operation before probing; sync is fast but not instantaneous, and after a leader restart the extension needs reloads to wake and reconnect.
@@ -47,4 +50,5 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [CSS rule injection](./css-rule-injection.md) — the extension applying matching rules to pages, cascade, zero-FOUC cache, and offline injection.
 - [Live sync and hot reload](./live-sync-hot-reload.md) — server-driven changes reaching open pages without reloads, plus external `.css` edits.
 - [Leader follower failover](./leader-follower-failover.md) — multi-process MCP sessions, forwarding, and leader takeover.
+- [Page inspection and screenshots](./page-inspection-and-screenshots.md) — `list_tabs`, scoped `inspect_dom`, computed styles and geometry, and quota-gated PNG capture with temporary tab activation and redesign suppression.
 - [Extension popup and side panel](./extension-popup-sidepanel.md) — the toolbar popup and side panel UI (currently unimplemented scaffold; not verifiable yet).

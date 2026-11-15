@@ -1,0 +1,4 @@
+{
+	"selector": "#inline-styled",
+	"properties": ["color", "borderRadius"]
+}

@@ -1,0 +1,4 @@
+{
+	"selector": "#deep-root",
+	"maxDepth": 12
+}

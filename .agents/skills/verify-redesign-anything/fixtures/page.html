@@ -3,19 +3,173 @@
 <head>
 	<meta charset="utf-8">
 	<title>Redesign Anything verification fixture</title>
+	<style>
+		/* Inline stylesheet: pruned from inspect_dom, used for computed-style probes. */
+		.computed-styled {
+			color: rgb(200, 30, 40);
+			background-color: rgb(240, 240, 250);
+			display: block;
+			position: relative;
+			font-family: "Courier New", monospace;
+			font-size: 19px;
+			font-weight: 600;
+			line-height: 24px;
+			margin: 3px 5px;
+			padding: 7px 11px;
+			border: 2px solid rgb(10, 20, 30);
+			border-radius: 9px;
+			box-shadow: rgb(0, 0, 0) 1px 2px 3px 0px;
+			opacity: 0.9;
+		}
+		.geometry-box {
+			box-sizing: border-box;
+			width: 240px;
+			height: 60px;
+			background: rgb(225, 235, 245);
+		}
+		.match-item {
+			display: block;
+			color: rgb(30, 60, 90);
+		}
+		.hidden-by-display { display: none; }
+		.hidden-by-visibility { visibility: hidden; }
+	</style>
 </head>
 <body>
-	<main>
-		<h1 data-probe>Fixture heading</h1>
+	<!-- Structural landmarks and accessibility roles. -->
+	<header id="landmark-header">
+		<h1 id="fixture-title" data-probe>Fixture heading</h1>
+	</header>
+	<nav id="landmark-nav" aria-label="Fixture navigation">
+		<a href="#landmark-main">Skip to content</a>
+	</nav>
+
+	<main id="landmark-main" aria-labelledby="fixture-title">
 		<p data-probe-para>
 			This fixture page exists so verification runs can inject CSS and observe
 			computed styles deterministically. It is served from
 			<code>fixtures/page.html</code> on a loopback port.
 		</p>
-		<section class="cards">
+
+		<section class="cards" id="cards-section">
 			<article class="card">Card one</article>
 			<article class="card">Card two</article>
 		</section>
+
+		<section id="accessibility-targets" aria-label="Accessibility targets">
+			<div id="role-button" role="button" tabindex="0" aria-label="Fixture action">Action</div>
+			<div id="role-tablist" role="tablist" aria-label="Fixture tabs">
+				<div id="role-tab" role="tab" aria-selected="true" tabindex="0">Tab one</div>
+			</div>
+			<button id="native-button" type="button" aria-label="Native fixture button">Native</button>
+			<img id="fixture-image" alt="Fixture image alternative" width="16" height="16">
+			<div id="labelledby-target" role="group" aria-labelledby="fixture-title">Grouped</div>
+			<search id="landmark-search" aria-label="Fixture search">
+				<input id="search-input" type="search" aria-label="Query">
+			</search>
+		</section>
+
+		<div id="long-text">
+			This single line is deliberately longer than the one hundred and sixty character text preview bound so that a verification run can prove the serializer truncates text previews without losing the element itself or its structural identity in the returned tree.
+		</div>
+
+		<!-- Deep nesting chain: depth 15 below #deep-root, deeper than the 12 cap. -->
+		<div id="deep-root">
+			<div id="deep-level-1"><div id="deep-level-2"><div id="deep-level-3"><div id="deep-level-4"><div id="deep-level-5"><div id="deep-level-6"><div id="deep-level-7"><div id="deep-level-8"><div id="deep-level-9"><div id="deep-level-10"><div id="deep-level-11"><div id="deep-level-12"><div id="deep-level-13"><div id="deep-level-14"><div id="deep-level-15">Deep leaf</div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>
+		</div>
+
+		<!-- Hidden content: each variant must be pruned from inspect_dom. -->
+		<div id="hidden-attr" hidden>hidden-attribute-marker</div>
+		<div id="hidden-display" class="hidden-by-display">hidden-display-marker</div>
+		<div id="hidden-visibility" class="hidden-by-visibility">hidden-visibility-marker</div>
+		<input id="hidden-input" type="hidden" value="hidden-input-marker">
+		<div id="hidden-container" hidden>
+			<div id="hidden-child">hidden-child-marker</div>
+		</div>
+
+		<!-- Inline script below is pruned from inspect_dom; its marker must not appear. -->
+		<script>
+			window.__verifyInlineScriptMarker = "VERIFY-SCRIPT-MARKER";
+		</script>
+
+		<!-- SVG path data must never be returned by inspect_dom. -->
+		<svg id="svg-with-path" role="img" aria-label="Fixture icon" width="48" height="48" viewBox="0 0 48 48">
+			<path id="svg-path" d="M4 4 L44 44" stroke="rgb(120, 20, 200)"></path>
+		</svg>
+
+		<!-- Distinct inline and computed styles, and measurable geometry. -->
+		<div id="inline-styled" style="color: rgb(12, 34, 56); border-radius: 4px;">Inline styled</div>
+		<div id="computed-styled" class="computed-styled">Computed styled</div>
+		<div id="geometry-box" class="geometry-box">Geometry</div>
+
+		<!-- More than 10 matches of one class: the tool must stop at 10. -->
+		<section id="match-list" aria-label="Match list">
+			<span class="match-item">match-item-1</span>
+			<span class="match-item">match-item-2</span>
+			<span class="match-item">match-item-3</span>
+			<span class="match-item">match-item-4</span>
+			<span class="match-item">match-item-5</span>
+			<span class="match-item">match-item-6</span>
+			<span class="match-item">match-item-7</span>
+			<span class="match-item">match-item-8</span>
+			<span class="match-item">match-item-9</span>
+			<span class="match-item">match-item-10</span>
+			<span class="match-item">match-item-11</span>
+			<span class="match-item">match-item-12</span>
+		</section>
+
+		<!-- Optional widget capture hook target: a page-side stand-in for the Slice 4 widget. -->
+		<div id="widget-hook-target" aria-label="Fixture widget hook">widget-hook: idle</div>
 	</main>
+
+	<aside id="landmark-aside" aria-label="Fixture aside">Aside content</aside>
+	<footer id="landmark-footer">Footer content</footer>
+
+	<script>
+		(() => {
+			const hook = {
+				starts: 0,
+				ends: 0,
+				visible: true,
+				log: [],
+				seenDuringCapture: [],
+			};
+			window.__verifyWidgetHook = hook;
+
+			const ownedStyleState = () =>
+				[...document.querySelectorAll("style[data-redesign-id]")].map((element) => ({
+					id: element.getAttribute("data-redesign-id"),
+					disabled: element.disabled,
+				}));
+
+			const probeColor = () => {
+				const element = document.querySelector("[data-probe]");
+				return element ? getComputedStyle(element).color : null;
+			};
+
+			// The content script dispatches capture events on the page window.
+			window.addEventListener("redesign-anything:capture-start", () => {
+				hook.starts += 1;
+				hook.visible = false;
+				hook.seenDuringCapture.push({
+					disabledStyles: ownedStyleState(),
+					probeColor: probeColor(),
+				});
+				document.documentElement.setAttribute("data-widget-visible", "false");
+				const target = document.getElementById("widget-hook-target");
+				if (target) target.textContent = "widget-hook: captured start";
+				hook.log.push({ event: "start", at: Math.round(performance.now()) });
+			});
+
+			window.addEventListener("redesign-anything:capture-end", () => {
+				hook.ends += 1;
+				hook.visible = true;
+				document.documentElement.setAttribute("data-widget-visible", "true");
+				const target = document.getElementById("widget-hook-target");
+				if (target) target.textContent = "widget-hook: captured end";
+				hook.log.push({ event: "end", at: Math.round(performance.now()) });
+			});
+		})();
+	</script>
 </body>
 </html>

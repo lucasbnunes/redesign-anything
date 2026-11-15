@@ -7,6 +7,13 @@
 
 export type { UrlMatchable } from "./matcher.js";
 export { globToRegExpSource, matchesUrl } from "./matcher.js";
+export type { CascadeRule, RuleActivity } from "./priority.js";
+export {
+	compareCascadeOrder,
+	isActiveRule,
+	patternTier,
+	selectActiveRules,
+} from "./priority.js";
 export type { PatternType, RuleRevision, StyleRule } from "./schemas.js";
 export {
 	MAX_RULE_REVISIONS,

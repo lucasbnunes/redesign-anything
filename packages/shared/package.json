@@ -4,6 +4,12 @@
 	"private": true,
 	"type": "module",
 	"description": "Shared rule types, matching, and cascade ordering for Redesign Anything.",
+	"scripts": {
+		"build": "tsc -b",
+		"check": "biome check --write .",
+		"typecheck": "tsc -b",
+		"test": "vitest run --root ../.. --config vitest.config.ts --project shared"
+	},
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",

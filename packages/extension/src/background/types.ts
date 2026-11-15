@@ -1,0 +1,125 @@
+/**
+ * Structural browser and socket interfaces for the MV3 background worker.
+ *
+ * Everything the background controller touches is injected through these
+ * structural types, so unit tests can supply in-memory fakes and the worker
+ * never depends on Node modules, React, or `ws`.
+ */
+
+/** A single `chrome.storage.onChanged` record. */
+export interface StorageChange {
+	oldValue?: unknown;
+	newValue?: unknown;
+}
+
+/** Listener shape for `chrome.storage.onChanged`. */
+export type StorageChangedListener = (
+	changes: Record<string, StorageChange>,
+	areaName: string,
+) => void;
+
+/** A minimal extension event with optional listener removal. */
+export interface ListenerEventLike<TArgs extends unknown[]> {
+	addListener(listener: (...args: TArgs) => void): void;
+	removeListener?(listener: (...args: TArgs) => void): void;
+}
+
+/** The `chrome.storage.local` surface the worker needs. */
+export interface StorageAreaLike {
+	get(keys: string | readonly string[]): Promise<Record<string, unknown>>;
+	set(items: Record<string, unknown>): Promise<void>;
+}
+
+/** The `chrome.alarms.create` options used by the reconnect retry. */
+export interface AlarmCreateInfoLike {
+	delayInMinutes?: number;
+	periodInMinutes?: number;
+	when?: number;
+}
+
+/** The `chrome.alarms` surface used for the one-minute retry. */
+export interface AlarmsApiLike {
+	create(name: string, info: AlarmCreateInfoLike): void | Promise<void>;
+	onAlarm: ListenerEventLike<[{ name: string }]>;
+}
+
+/** The `chrome.runtime` surface used for wake triggers. */
+export interface RuntimeApiLike {
+	onStartup?: ListenerEventLike<[]>;
+	onInstalled?: ListenerEventLike<[unknown]>;
+	onMessage?: ListenerEventLike<
+		[
+			message: unknown,
+			sender: unknown,
+			sendResponse?: (response?: unknown) => void,
+		]
+	>;
+}
+
+/** The `chrome.tabs` surface used for wake triggers. */
+export interface TabsApiLike {
+	onActivated?: ListenerEventLike<[{ tabId: number }]>;
+	onUpdated?: ListenerEventLike<[tabId: number, changeInfo: unknown]>;
+}
+
+/** The `chrome.webNavigation` surface used for wake triggers. */
+export interface WebNavigationApiLike {
+	onCommitted?: ListenerEventLike<[details: unknown]>;
+}
+
+/** The complete structural Chrome surface injected into the controller. */
+export interface ChromeLike {
+	storage: {
+		local: StorageAreaLike;
+		onChanged: ListenerEventLike<
+			[changes: Record<string, StorageChange>, areaName: string]
+		>;
+	};
+	alarms?: AlarmsApiLike;
+	runtime?: RuntimeApiLike;
+	tabs?: TabsApiLike;
+	webNavigation?: WebNavigationApiLike;
+}
+
+/** Timers and clocks the controller and scheduler use. */
+export interface Clock {
+	setTimeout(handler: () => void, ms: number): unknown;
+	clearTimeout(handle: unknown): void;
+	setInterval(handler: () => void, ms: number): unknown;
+	clearInterval(handle: unknown): void;
+}
+
+/** The system clock, resolved lazily so fake timers can intercept it. */
+export const systemClock: Clock = {
+	setTimeout(handler, ms) {
+		return globalThis.setTimeout(handler, ms);
+	},
+	clearTimeout(handle) {
+		globalThis.clearTimeout(handle as number);
+	},
+	setInterval(handler, ms) {
+		return globalThis.setInterval(handler, ms);
+	},
+	clearInterval(handle) {
+		globalThis.clearInterval(handle as number);
+	},
+};
+
+/**
+ * The native `WebSocket` subset used by the client wrapper.
+ *
+ * `readyState` is informational; the wrapper tracks its own open state so
+ * fakes do not have to reproduce every browser transition.
+ */
+export interface WebSocketLike {
+	readyState: number;
+	send(data: string): void;
+	close(code?: number, reason?: string): void;
+	onopen: ((event: unknown) => void) | null;
+	onmessage: ((event: { data: unknown }) => void) | null;
+	onclose: ((event: unknown) => void) | null;
+	onerror: ((event: unknown) => void) | null;
+}
+
+/** Creates a socket for the bridge URL. */
+export type WebSocketFactory = (url: string) => WebSocketLike;

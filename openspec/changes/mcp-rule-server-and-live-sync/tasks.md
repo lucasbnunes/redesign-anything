@@ -33,10 +33,10 @@
 
 ## 6. Extension background synchronization and lifecycle
 
-- [ ] 6.1 Add the MV3 background manifest entry and injectable storage, WebSocket, and sync-controller modules; verify the extension build emits the worker and unit tests load the controller with structural Chrome/WebSocket fakes without importing Node or React code.
-- [ ] 6.2 Implement background handshake and merge application against `chrome.storage.local.rules`; pass tests for server/new extension records in both directions, tombstone retention, offline preservation, exact metadata ties, malformed records, and preserving `pausedOrigins`.
-- [ ] 6.3 Implement committed server-update storage writes and genuine local-change upload with self-write/echo suppression; pass an integration test through the existing content startup storage listener proving CSS create, patch, disable, and delete changes converge on a matching fake page without reload or duplicate revisions.
-- [ ] 6.4 Implement 20-second client keep-alive, exponential reconnect backoff, one-minute alarms, and startup/tab/navigation/Popup/Side Panel wake triggers; pass fake-timer tests for disconnects, immediate triggers, successful-handshake reset, and repeated offline/online reconciliation. Run `npm test --workspace @redesign-anything/extension` and `npm run typecheck --workspace @redesign-anything/extension` after this group.
+- [x] 6.1 Add the MV3 background manifest entry and injectable storage, WebSocket, and sync-controller modules; verify the extension build emits the worker and unit tests load the controller with structural Chrome/WebSocket fakes without importing Node or React code.
+- [x] 6.2 Implement background handshake and merge application against `chrome.storage.local.rules`; pass tests for server/new extension records in both directions, tombstone retention, offline preservation, exact metadata ties, malformed records, and preserving `pausedOrigins`.
+- [x] 6.3 Implement committed server-update storage writes and genuine local-change upload with self-write/echo suppression; pass an integration test through the existing content startup storage listener proving CSS create, patch, disable, and delete changes converge on a matching fake page without reload or duplicate revisions.
+- [x] 6.4 Implement 20-second client keep-alive, exponential reconnect backoff, one-minute alarms, and startup/tab/navigation/Popup/Side Panel wake triggers; pass fake-timer tests for disconnects, immediate triggers, successful-handshake reset, and repeated offline/online reconciliation. Run `npm test --workspace @redesign-anything/extension` and `npm run typecheck --workspace @redesign-anything/extension` after this group.
 
 ## 7. End-to-end verification
 

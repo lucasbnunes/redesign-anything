@@ -25,6 +25,10 @@ export default defineManifest({
 		"alarms",
 	],
 	host_permissions: ["http://*/*", "https://*/*"],
+	background: {
+		service_worker: "src/background/index.ts",
+		type: "module",
+	},
 	content_scripts: [
 		{
 			js: ["src/content/main.ts"],

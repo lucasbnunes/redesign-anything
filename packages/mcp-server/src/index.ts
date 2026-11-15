@@ -1,6 +1,11 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { StyleRule } from "@redesign-anything/shared";
+import { createLeaderApplication } from "./application.js";
+import { startRuleMcpServer } from "./server.js";
+import { RuleService } from "./service.js";
 import { RuleStorage } from "./storage.js";
 import type { ExternalStylesheetEdit } from "./watcher.js";
 import { StylesheetWatcher } from "./watcher.js";
@@ -87,15 +92,16 @@ export function resolveDataDir(input: DataDirResolution = {}): string {
 /**
  * Integration hooks for the bridge, rule service, and synchronization layers.
  *
- * External stylesheet edits are reported here; group 4 wires them to the rule
- * application service so a direct edit becomes a new rule version. Until then
- * a genuine edit is detected but not committed.
+ * By default a genuine external stylesheet edit is committed through the rule
+ * service: it becomes a new rule version, CSS revision, and snapshot before
+ * any committed-change listener runs.
  */
 export interface RuleServerHooks {
 	/**
-	 * Handle a genuine external stylesheet edit. The callback must commit
-	 * through {@link RuleStorage.applyMutation} so the watcher, storage, and
-	 * broadcast paths share one writer queue.
+	 * Handle a genuine external stylesheet edit. When supplied this replaces
+	 * the default service commit. The callback must commit through
+	 * {@link RuleStorage.applyMutation} so the watcher, storage, and broadcast
+	 * paths share one writer queue.
 	 */
 	onExternalEdit?: (
 		edit: ExternalStylesheetEdit,
@@ -109,6 +115,11 @@ export interface RuleServerHooks {
 		ruleId: string,
 		storage: RuleStorage,
 	) => void | Promise<void>;
+	/**
+	 * Broadcast hook called once per committed rule. Group 5 uses it to push
+	 * committed updates to the bridge, extension sockets, and followers.
+	 */
+	onCommitted?: (rule: StyleRule) => void | Promise<void>;
 }
 
 /**
@@ -122,32 +133,43 @@ export interface RuleServerOptions extends RuleServerHooks {
 }
 
 /**
- * A running storage and watcher pair.
+ * A running storage, watcher, and rule service.
  */
 export interface RuleServerHandle {
 	dataDir: string;
 	storage: RuleStorage;
 	watcher: StylesheetWatcher;
+	service: RuleService;
 	close: () => Promise<void>;
 }
 
 /**
- * Load durable storage and start watching editable stylesheets.
+ * Load durable storage, create the rule service, and start watching editable
+ * stylesheets.
  *
- * The returned handle is the integration point for the bridge and rule
- * service added by later tasks: they receive committed-change subscriptions
- * from `storage` and can extend the watcher hooks above.
+ * The returned handle is the integration point for the bridge and MCP server:
+ * they use `service` for every rule operation, `storage` for committed-change
+ * subscriptions, and `onCommitted` for pushing committed updates.
  */
 export async function startRuleServer(
 	options: RuleServerOptions,
 ): Promise<RuleServerHandle> {
 	const storage = await RuleStorage.open({ dataDir: options.dataDir });
+	const service = new RuleService(storage, {
+		...(options.onCommitted === undefined
+			? {}
+			: { onCommitted: options.onCommitted }),
+	});
 
 	const watcher = new StylesheetWatcher({
 		stylesDir: storage.stylesDir,
 		lookupRule: (ruleId) => storage.getRule(ruleId),
 		onExternalEdit: async (edit) => {
-			await options.onExternalEdit?.(edit, storage);
+			if (options.onExternalEdit !== undefined) {
+				await options.onExternalEdit(edit, storage);
+				return;
+			}
+			await service.applyExternalEdit(edit.ruleId, edit.css);
 		},
 		onExternalDelete: async (ruleId) => {
 			if (options.onExternalDelete !== undefined) {
@@ -174,6 +196,7 @@ export async function startRuleServer(
 		await watcher.start();
 	} catch (error) {
 		unsubscribe();
+		service.close();
 		await watcher.stop();
 		throw error;
 	}
@@ -182,8 +205,10 @@ export async function startRuleServer(
 		dataDir: options.dataDir,
 		storage,
 		watcher,
+		service,
 		close: async () => {
 			unsubscribe();
+			service.close();
 			await watcher.stop();
 		},
 	};
@@ -241,8 +266,9 @@ export async function startCli(
 /**
  * CLI entry point.
  *
- * The watcher keeps the process alive; bridge and stdio transport startup are
- * added by later tasks around this handle.
+ * Starts durable storage and the watcher, then serves the seven rule tools on
+ * an MCP stdio transport backed by the local leader application. The bridge
+ * (group 5) swaps in follower forwarding when another process owns the port.
  */
 export async function main(
 	argv: readonly string[] = process.argv.slice(2),
@@ -257,14 +283,32 @@ export async function main(
 	}
 
 	const server = result.server;
+	let mcp: McpServer;
+	try {
+		mcp = await startRuleMcpServer(createLeaderApplication(server.service));
+	} catch (error) {
+		process.stderr.write(
+			`Redesign Anything MCP server stdio startup failed: ${errorMessage(error)}\n`,
+		);
+		await server.close();
+		process.exitCode = 1;
+		return;
+	}
+
 	let shuttingDown = false;
 	const shutdown = (signal: NodeJS.Signals): void => {
 		if (shuttingDown) {
 			return;
 		}
 		shuttingDown = true;
-		server
+		mcp
 			.close()
+			.catch((error: unknown) => {
+				process.stderr.write(
+					`Redesign Anything MCP server transport shutdown failed: ${errorMessage(error)}\n`,
+				);
+			})
+			.then(() => server.close())
 			.catch((error: unknown) => {
 				process.stderr.write(
 					`Redesign Anything MCP server shutdown failed: ${errorMessage(error)}\n`,

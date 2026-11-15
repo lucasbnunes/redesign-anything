@@ -20,9 +20,9 @@
 
 ## 4. Rule application service and MCP tools
 
-- [ ] 4.1 Implement the shared leader-side rule application service for list/get/upsert/toggle/delete with generated IDs, monotonic versions/timestamps, URL filtering, disabled filtering, idempotent deletion, and tombstone protection; pass service tests for every success and error scenario.
-- [ ] 4.2 Add patch and revert application operations with normalized atomic patching, explicit or previous-version restoration, new revision creation, and unchanged-state errors; pass tests for ambiguous patches, missing IDs/revisions, previous-version selection, and hot-update emission only after commit.
-- [ ] 4.3 Implement `server.ts` and stdio tool registration around the leader/follower application interface; use MCP client integration tests to verify all seven tool schemas and results, structured validation errors, and equivalent leader/follower responses. Run `npm test --workspace @redesign-anything/mcp-server` and `npm run typecheck --workspace @redesign-anything/mcp-server` after this group.
+- [x] 4.1 Implement the shared leader-side rule application service for list/get/upsert/toggle/delete with generated IDs, monotonic versions/timestamps, URL filtering, disabled filtering, idempotent deletion, and tombstone protection; pass service tests for every success and error scenario.
+- [x] 4.2 Add patch and revert application operations with normalized atomic patching, explicit or previous-version restoration, new revision creation, and unchanged-state errors; pass tests for ambiguous patches, missing IDs/revisions, previous-version selection, and hot-update emission only after commit.
+- [x] 4.3 Implement `server.ts` and stdio tool registration around the leader/follower application interface; use MCP client integration tests to verify all seven tool schemas and results, structured validation errors, and equivalent leader/follower responses. Run `npm test --workspace @redesign-anything/mcp-server` and `npm run typecheck --workspace @redesign-anything/mcp-server` after this group.
 
 ## 5. Local bridge, failover, and server synchronization
 

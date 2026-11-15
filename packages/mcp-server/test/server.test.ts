@@ -1,0 +1,529 @@
+import { writeFile } from "node:fs/promises";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { StyleRule } from "@redesign-anything/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RuleApplication } from "../src/application.js";
+import {
+	createFetchRpcSend,
+	createFollowerApplication,
+	createLeaderApplication,
+	handleRpcRequest,
+} from "../src/application.js";
+import { startRuleServer } from "../src/index.js";
+import { createRuleMcpServer } from "../src/server.js";
+import { RuleService } from "../src/service.js";
+import { RuleStorage } from "../src/storage.js";
+import { createTempDir, delay, removeTempDir, waitFor } from "./helpers.js";
+
+interface Fixture {
+	dataDir: string;
+	storage: RuleStorage;
+	service: RuleService;
+	application: RuleApplication;
+	close: () => Promise<void>;
+}
+
+const fixtures: Fixture[] = [];
+const handles: Array<{ close: () => Promise<void> }> = [];
+
+afterEach(async () => {
+	await Promise.all(
+		handles.splice(0).map(async (handle) => {
+			await handle.close();
+		}),
+	);
+	await Promise.all(
+		fixtures.splice(0).map(async (fixture) => {
+			fixture.service.close();
+			await removeTempDir(fixture.dataDir);
+		}),
+	);
+});
+
+async function createFixture(now?: number): Promise<Fixture> {
+	const dataDir = await createTempDir("redesign-server-");
+	const storage = await RuleStorage.open({ dataDir });
+	const service = new RuleService(
+		storage,
+		now === undefined ? {} : { now: () => now },
+	);
+	const fixture: Fixture = {
+		dataDir,
+		storage,
+		service,
+		application: createLeaderApplication(service),
+		close: async () => {
+			service.close();
+			await removeTempDir(dataDir);
+		},
+	};
+	fixtures.push(fixture);
+	return fixture;
+}
+
+interface ConnectedServer {
+	client: Client;
+	server: McpServer;
+	close: () => Promise<void>;
+}
+
+async function connectServer(
+	application: RuleApplication,
+): Promise<ConnectedServer> {
+	const [clientTransport, serverTransport] =
+		InMemoryTransport.createLinkedPair();
+	const server = createRuleMcpServer(application);
+	const client = new Client({ name: "test-client", version: "0.0.0" });
+	await Promise.all([
+		server.connect(serverTransport),
+		client.connect(clientTransport),
+	]);
+	const connected: ConnectedServer = {
+		client,
+		server,
+		close: async () => {
+			await client.close();
+			await server.close();
+		},
+	};
+	handles.push(connected);
+	return connected;
+}
+
+function payloadOf(result: CallToolResult): Record<string, unknown> {
+	expect(result.isError).toBeFalsy();
+	expect(result.structuredContent).toBeDefined();
+	return result.structuredContent as Record<string, unknown>;
+}
+
+function ruleOf(result: CallToolResult): StyleRule {
+	return payloadOf(result).rule as StyleRule;
+}
+
+const createInput = {
+	id: "test-rule",
+	name: "Example",
+	urlPattern: "https://example.com/*",
+	patternType: "glob",
+	css: "body { color: red; margin: 0; }",
+} as const;
+
+describe("MCP rule tool discovery", () => {
+	it("lists all seven tools with their required input fields", async () => {
+		const fixture = await createFixture();
+		const { client } = await connectServer(fixture.application);
+
+		const { tools } = await client.listTools();
+
+		expect(tools.map((tool) => tool.name).sort()).toEqual([
+			"delete_rule",
+			"get_rule",
+			"list_rules",
+			"patch_rule_css",
+			"revert_rule",
+			"toggle_rule",
+			"upsert_rule",
+		]);
+
+		const required = Object.fromEntries(
+			tools.map((tool) => [
+				tool.name,
+				((tool.inputSchema.required as string[] | undefined) ?? []).sort(),
+			]),
+		);
+		expect(required).toEqual({
+			delete_rule: ["id"],
+			get_rule: ["id"],
+			list_rules: [],
+			patch_rule_css: ["id", "patches"],
+			revert_rule: ["id"],
+			toggle_rule: ["enabled", "id"],
+			upsert_rule: ["css", "name", "urlPattern"],
+		});
+	});
+});
+
+describe("MCP rule tool results", () => {
+	async function exerciseTools(
+		application: RuleApplication,
+	): Promise<Record<string, unknown>> {
+		const { client } = await connectServer(application);
+
+		const created = await client.callTool({
+			name: "upsert_rule",
+			arguments: createInput,
+		});
+		const rule = ruleOf(created as CallToolResult);
+		expect(rule.version).toBe(1);
+
+		const listed = await client.callTool({
+			name: "list_rules",
+			arguments: { url: "https://example.com/page" },
+		});
+		const summaries = payloadOf(listed as CallToolResult).rules;
+		expect(summaries).toEqual([
+			{ id: rule.id, updatedAt: rule.updatedAt, version: rule.version },
+		]);
+
+		const fetched = await client.callTool({
+			name: "get_rule",
+			arguments: { id: rule.id },
+		});
+		expect(ruleOf(fetched as CallToolResult)).toEqual(rule);
+
+		const patched = await client.callTool({
+			name: "patch_rule_css",
+			arguments: {
+				id: rule.id,
+				patches: [{ search: "color: red", replacement: "color: blue" }],
+			},
+		});
+		const patchedRule = ruleOf(patched as CallToolResult);
+		expect(patchedRule.css).toBe("body { color: blue; margin: 0; }");
+		expect(patchedRule.version).toBe(2);
+
+		const toggled = await client.callTool({
+			name: "toggle_rule",
+			arguments: { id: rule.id, enabled: false },
+		});
+		const disabledRule = ruleOf(toggled as CallToolResult);
+		expect(disabledRule.enabled).toBe(false);
+		expect(disabledRule.version).toBe(3);
+
+		const reverted = await client.callTool({
+			name: "revert_rule",
+			arguments: { id: rule.id, version: 1 },
+		});
+		const revertedRule = ruleOf(reverted as CallToolResult);
+		expect(revertedRule.css).toBe("body { color: red; margin: 0; }");
+		expect(revertedRule.version).toBe(4);
+
+		const deleted = await client.callTool({
+			name: "delete_rule",
+			arguments: { id: rule.id },
+		});
+		const tombstone = ruleOf(deleted as CallToolResult);
+		expect(tombstone.deletedAt).toBeDefined();
+		expect(tombstone.version).toBe(5);
+
+		const afterDelete = await client.callTool({
+			name: "list_rules",
+			arguments: { includeDisabled: true },
+		});
+		expect(payloadOf(afterDelete as CallToolResult).rules).toEqual([]);
+
+		return {
+			rule,
+			patchedRule,
+			disabledRule,
+			revertedRule,
+			tombstone,
+		};
+	}
+
+	it("returns the documented payload for every tool", async () => {
+		const fixture = await createFixture();
+		await exerciseTools(fixture.application);
+	});
+
+	it("returns the same results through the follower application", async () => {
+		const leaderFixture = await createFixture(1_000_000);
+		const followerFixture = await createFixture(1_000_000);
+		const requests: unknown[] = [];
+		const followerApplication = createFollowerApplication(async (request) => {
+			requests.push(request);
+			return handleRpcRequest(followerFixture.application, request);
+		});
+
+		const leaderResults = await exerciseTools(leaderFixture.application);
+		const followerResults = await exerciseTools(followerApplication);
+
+		expect(followerResults).toEqual(leaderResults);
+		expect(requests.length).toBeGreaterThan(0);
+		for (const request of requests) {
+			expect(request).toMatchObject({
+				protocolVersion: 1,
+				operation: expect.any(String),
+				params: expect.any(Object),
+			});
+			const params = (request as { params: Record<string, unknown> }).params;
+			expect(Object.values(params)).not.toContain(undefined);
+		}
+	});
+
+	it("returns equivalent error codes through the follower application", async () => {
+		const leaderFixture = await createFixture();
+		const followerApplication = createFollowerApplication(async (request) =>
+			handleRpcRequest(leaderFixture.application, request),
+		);
+
+		await expect(
+			leaderFixture.application.getRule({ id: "missing" }),
+		).rejects.toMatchObject({ code: "rule_not_found" });
+		await expect(
+			followerApplication.getRule({ id: "missing" }),
+		).rejects.toMatchObject({ code: "rule_not_found" });
+
+		await expect(
+			followerApplication.patchRuleCss({
+				id: "missing",
+				patches: [{ search: "a", replacement: "b" }],
+			}),
+		).rejects.toMatchObject({ code: "rule_not_found" });
+	});
+
+	it("serializes both the JSON text and structured content", async () => {
+		const fixture = await createFixture();
+		const { client } = await connectServer(fixture.application);
+
+		const result = (await client.callTool({
+			name: "upsert_rule",
+			arguments: createInput,
+		})) as CallToolResult;
+
+		expect(payloadOf(result)).toEqual({
+			rule: ruleOf(result),
+		});
+		const text = result.content[0];
+		expect(text).toMatchObject({ type: "text" });
+		if (text?.type === "text") {
+			expect(JSON.parse(text.text)).toEqual(result.structuredContent);
+		}
+	});
+});
+
+describe("MCP rule tool validation", () => {
+	it("rejects a missing required field without changing state", async () => {
+		const fixture = await createFixture();
+		const { client } = await connectServer(fixture.application);
+
+		const result = (await client.callTool({
+			name: "upsert_rule",
+			arguments: { name: "Example", css: "body {}" },
+		})) as CallToolResult;
+
+		expect(result.isError).toBe(true);
+		expect(result.content[0]).toMatchObject({ type: "text" });
+		const text = result.content[0];
+		if (text?.type === "text") {
+			expect(text.text).toMatch(/urlPattern/);
+		}
+		expect(fixture.storage.listRules()).toEqual([]);
+	});
+
+	it("rejects an unsupported pattern type", async () => {
+		const fixture = await createFixture();
+		const { client } = await connectServer(fixture.application);
+
+		const result = (await client.callTool({
+			name: "upsert_rule",
+			arguments: { ...createInput, patternType: "wildcard" },
+		})) as CallToolResult;
+
+		expect(result.isError).toBe(true);
+		expect(fixture.storage.listRules()).toEqual([]);
+	});
+
+	it("rejects an invalid numeric value", async () => {
+		const fixture = await createFixture();
+		const { client } = await connectServer(fixture.application);
+
+		const result = (await client.callTool({
+			name: "upsert_rule",
+			arguments: { ...createInput, priority: "high" },
+		})) as CallToolResult;
+
+		expect(result.isError).toBe(true);
+		expect(fixture.storage.listRules()).toEqual([]);
+	});
+
+	it("rejects an invalid patch payload", async () => {
+		const fixture = await createFixture();
+		await fixture.service.upsertRule(createInput);
+		const { client } = await connectServer(fixture.application);
+
+		const result = (await client.callTool({
+			name: "patch_rule_css",
+			arguments: { id: createInput.id, patches: "not-an-array" },
+		})) as CallToolResult;
+
+		expect(result.isError).toBe(true);
+		expect(fixture.storage.getRule(createInput.id)?.version).toBe(1);
+	});
+
+	it("maps service failures to tool errors with their code", async () => {
+		const fixture = await createFixture();
+		const { client } = await connectServer(fixture.application);
+
+		const result = (await client.callTool({
+			name: "get_rule",
+			arguments: { id: "missing" },
+		})) as CallToolResult;
+
+		expect(result.isError).toBe(true);
+		const text = result.content[0];
+		if (text?.type === "text") {
+			expect(text.text).toContain("rule_not_found");
+		}
+	});
+
+	it("reports the failing patch index as a tool error", async () => {
+		const fixture = await createFixture();
+		await fixture.service.upsertRule(createInput);
+		const { client } = await connectServer(fixture.application);
+
+		const result = (await client.callTool({
+			name: "patch_rule_css",
+			arguments: {
+				id: createInput.id,
+				patches: [{ search: "absent", replacement: "x" }],
+			},
+		})) as CallToolResult;
+
+		expect(result.isError).toBe(true);
+		const text = result.content[0];
+		if (text?.type === "text") {
+			expect(text.text).toContain("patch_conflict");
+			expect(text.text).toContain("failingIndex");
+		}
+	});
+});
+
+describe("follower RPC forwarding", () => {
+	it("posts validated envelopes through the fetch-based transport", async () => {
+		const fixture = await createFixture(1_000_000);
+		const calls: Array<{ input: unknown; init?: RequestInit }> = [];
+		const fetchImplementation = (async (
+			input: unknown,
+			init?: RequestInit,
+		): Promise<Response> => {
+			calls.push({ input, init });
+			const request = JSON.parse(String(init?.body));
+			const response = await handleRpcRequest(fixture.application, request);
+			return new Response(JSON.stringify(response), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			});
+		}) as typeof fetch;
+		const follower = createFollowerApplication(
+			createFetchRpcSend("http://127.0.0.1:43120/rpc", fetchImplementation),
+		);
+
+		const created = await follower.upsertRule({
+			id: "fetch-rule",
+			name: "Fetched",
+			urlPattern: "https://example.com/*",
+			patternType: "glob",
+			css: "body {}",
+		});
+
+		expect(created.id).toBe("fetch-rule");
+		expect(calls).toHaveLength(1);
+		const call = calls[0];
+		expect(String(call?.input)).toBe("http://127.0.0.1:43120/rpc");
+		expect(call?.init?.method).toBe("POST");
+		expect(
+			(call?.init?.headers as Record<string, string> | undefined)?.[
+				"content-type"
+			],
+		).toBe("application/json");
+		expect(JSON.parse(String(call?.init?.body))).toMatchObject({
+			protocolVersion: 1,
+			operation: "upsert_rule",
+			params: { id: "fetch-rule" },
+		});
+	});
+
+	it("reports an HTTP rejection from the fetch transport as rpc_unavailable", async () => {
+		const fetchImplementation = (async () =>
+			new Response("forbidden", { status: 403 })) as typeof fetch;
+		const follower = createFollowerApplication(
+			createFetchRpcSend("http://127.0.0.1:43120/rpc", fetchImplementation),
+		);
+
+		await expect(follower.listRules({})).rejects.toMatchObject({
+			code: "rpc_unavailable",
+		});
+	});
+
+	it("reports an unavailable leader as rpc_unavailable", async () => {
+		const follower = createFollowerApplication(async () => {
+			throw new Error("connection refused");
+		});
+
+		await expect(follower.listRules({})).rejects.toMatchObject({
+			code: "rpc_unavailable",
+		});
+	});
+
+	it("rejects an invalid leader response as a protocol error", async () => {
+		const follower = createFollowerApplication(async () => ({ nope: true }));
+
+		await expect(follower.listRules({})).rejects.toMatchObject({
+			code: "protocol_error",
+		});
+	});
+
+	it("validates leader results before they reach MCP", async () => {
+		const follower = createFollowerApplication(async () => ({
+			protocolVersion: 1,
+			ok: true,
+			result: { not: "a rule" },
+		}));
+
+		await expect(follower.getRule({ id: "x" })).rejects.toMatchObject({
+			code: "protocol_error",
+		});
+	});
+
+	it("returns invalid parameter errors from the RPC dispatcher", async () => {
+		const fixture = await createFixture();
+		const response = await handleRpcRequest(fixture.application, {
+			protocolVersion: 1,
+			operation: "toggle_rule",
+			params: { id: "x" },
+		});
+
+		expect(response).toMatchObject({
+			ok: false,
+			error: { code: "invalid_params" },
+		});
+		expect(fixture.storage.listRules()).toEqual([]);
+	});
+});
+
+describe("startRuleServer wiring", () => {
+	it("commits external stylesheet edits through the rule service", async () => {
+		const dataDir = await createTempDir("redesign-wiring-");
+		const onCommitted = vi.fn();
+		const handle = await startRuleServer({
+			dataDir,
+			debounceMs: 50,
+			onCommitted,
+		});
+		handles.push(handle);
+
+		const created = await handle.service.upsertRule(createInput);
+		expect(created.version).toBe(1);
+		await delay(300);
+
+		const edited = "body { color: green; }";
+		await writeFile(handle.storage.stylesheetPath(created.id), edited, "utf8");
+
+		await waitFor(
+			() => handle.storage.getRule(created.id)?.version === 2,
+			3_000,
+		);
+		const updated = handle.storage.getRule(created.id);
+		expect(updated?.css).toBe(edited);
+		expect(updated?.revisions.at(-1)?.summary).toBe("External stylesheet edit");
+		expect(await handle.storage.readHistorySnapshot(created.id, 2)).toBe(
+			edited,
+		);
+		expect(onCommitted).toHaveBeenCalledTimes(2);
+		expect(onCommitted).toHaveBeenLastCalledWith(updated);
+	});
+});

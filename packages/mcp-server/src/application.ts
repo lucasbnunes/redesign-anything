@@ -1,0 +1,365 @@
+import type {
+	RpcOperation,
+	RpcRequest,
+	RpcResponse,
+	RuleSummary,
+	StyleRule,
+} from "@redesign-anything/shared";
+import {
+	PatternTypeSchema,
+	PROTOCOL_VERSION,
+	RpcRequestSchema,
+	RpcResponseSchema,
+	RuleSummarySchema,
+	StyleRuleSchema,
+} from "@redesign-anything/shared";
+import { z } from "zod";
+import type {
+	DeleteRuleInput,
+	ListRulesQuery,
+	PatchRuleCssInput,
+	RevertRuleInput,
+	RuleService,
+	RuleServiceErrorCode,
+	ToggleRuleInput,
+	UpsertRuleInput,
+} from "./service.js";
+import { RuleServiceError } from "./service.js";
+
+/**
+ * The single application interface behind every MCP rule tool.
+ *
+ * Both the leader (local service) and the follower (leader RPC) implement it,
+ * so validation, version semantics, revisions, and error mapping cannot drift
+ * between process roles.
+ */
+export interface RuleApplication {
+	listRules(input: ListRulesQuery): Promise<RuleSummary[]>;
+	getRule(input: { id: string }): Promise<StyleRule>;
+	upsertRule(input: UpsertRuleInput): Promise<StyleRule>;
+	patchRuleCss(input: PatchRuleCssInput): Promise<StyleRule>;
+	toggleRule(input: ToggleRuleInput): Promise<StyleRule>;
+	deleteRule(input: DeleteRuleInput): Promise<StyleRule>;
+	revertRule(input: RevertRuleInput): Promise<StyleRule>;
+}
+
+/**
+ * The validated parameters accepted by `list_rules`.
+ */
+export const ListRulesParamsSchema = z.object({
+	url: z.string().min(1).optional(),
+	includeDisabled: z.boolean().optional(),
+});
+
+/**
+ * The validated parameters accepted by `get_rule` and `delete_rule`.
+ */
+export const RuleIdParamsSchema = z.object({
+	id: z.string().min(1),
+});
+
+/**
+ * The validated parameters accepted by `upsert_rule`.
+ */
+export const UpsertRuleParamsSchema = z.object({
+	id: z.string().min(1).optional(),
+	name: z.string(),
+	urlPattern: z.string().min(1),
+	patternType: PatternTypeSchema.optional(),
+	css: z.string(),
+	enabled: z.boolean().optional(),
+	priority: z.number().optional(),
+});
+
+/**
+ * The validated parameters accepted by `patch_rule_css`.
+ */
+export const PatchRuleCssParamsSchema = z.object({
+	id: z.string().min(1),
+	patches: z.array(
+		z.object({
+			search: z.string(),
+			replacement: z.string(),
+		}),
+	),
+});
+
+/**
+ * The validated parameters accepted by `toggle_rule`.
+ */
+export const ToggleRuleParamsSchema = z.object({
+	id: z.string().min(1),
+	enabled: z.boolean(),
+});
+
+/**
+ * The validated parameters accepted by `revert_rule`.
+ */
+export const RevertRuleParamsSchema = z.object({
+	id: z.string().min(1),
+	version: z.number().int().positive().optional(),
+});
+
+const RuleListResultSchema = z.array(RuleSummarySchema);
+
+/**
+ * Return the leader application backed by the local rule service.
+ */
+export function createLeaderApplication(service: RuleService): RuleApplication {
+	return {
+		listRules: async (input) => service.listRules(input),
+		getRule: async (input) => service.getRule(input.id),
+		upsertRule: async (input) => service.upsertRule(input),
+		patchRuleCss: async (input) => service.patchRuleCss(input),
+		toggleRule: async (input) => service.toggleRule(input),
+		deleteRule: async (input) => service.deleteRule(input),
+		revertRule: async (input) => service.revertRule(input),
+	};
+}
+
+/**
+ * Sends one validated envelope to the leader and resolves its response.
+ *
+ * Group 5 supplies the loopback HTTP transport; tests supply an in-process
+ * dispatcher. Implementations may throw transport errors; the follower
+ * application wraps them as `rpc_unavailable`.
+ */
+export type RpcSend = (request: RpcRequest) => Promise<unknown>;
+
+/**
+ * Create a `fetch`-based {@link RpcSend} for the leader's `/rpc` endpoint.
+ *
+ * The bridge (group 5) owns binding, election, and Origin policy; this helper
+ * only posts a validated envelope and returns the decoded response. Any
+ * transport failure, non-2xx status, or non-JSON body is thrown and surfaces
+ * through the follower application as `rpc_unavailable`.
+ */
+export function createFetchRpcSend(
+	endpoint: string,
+	fetchImplementation: typeof fetch = fetch,
+): RpcSend {
+	return async (request) => {
+		const response = await fetchImplementation(endpoint, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(request),
+		});
+		const body = await response.text();
+		if (!response.ok) {
+			throw new Error(`Leader RPC returned HTTP ${response.status}: ${body}`);
+		}
+		try {
+			return JSON.parse(body) as unknown;
+		} catch {
+			throw new Error("Leader RPC response was not valid JSON");
+		}
+	};
+}
+
+/**
+ * Build the follower application that forwards to the leader's `/rpc`.
+ *
+ * Every call builds the same validated envelope a leader would accept, then
+ * validates the response before it reaches MCP. Leader errors become
+ * {@link RuleServiceError} values with the original code and details.
+ */
+export function createFollowerApplication(send: RpcSend): RuleApplication {
+	const call = async (
+		operation: RpcOperation,
+		params: Record<string, unknown>,
+	): Promise<unknown> => {
+		const request: RpcRequest = {
+			protocolVersion: PROTOCOL_VERSION,
+			operation,
+			params,
+		};
+		RpcRequestSchema.parse(request);
+
+		let rawResponse: unknown;
+		try {
+			rawResponse = await send(request);
+		} catch (error) {
+			throw new RuleServiceError(
+				"rpc_unavailable",
+				`Leader RPC failed: ${errorMessage(error)}`,
+			);
+		}
+
+		const parsed = RpcResponseSchema.safeParse(rawResponse);
+		if (!parsed.success) {
+			throw new RuleServiceError(
+				"protocol_error",
+				`Leader returned an invalid RPC response: ${parsed.error.message}`,
+			);
+		}
+
+		const response = parsed.data;
+		if (!response.ok) {
+			throw new RuleServiceError(
+				// The leader defines the code namespace; forward it unchanged so
+				// both roles report the same failure.
+				response.error.code as RuleServiceErrorCode,
+				response.error.message,
+				response.error.details,
+			);
+		}
+		return response.result;
+	};
+
+	const ruleResult = (value: unknown, id: string): StyleRule => {
+		const parsed = StyleRuleSchema.safeParse(value);
+		if (!parsed.success) {
+			throw new RuleServiceError(
+				"protocol_error",
+				`Leader returned an invalid rule for ${JSON.stringify(id)}: ${parsed.error.message}`,
+			);
+		}
+		return parsed.data;
+	};
+
+	const summariesResult = (value: unknown): RuleSummary[] => {
+		const parsed = RuleListResultSchema.safeParse(value);
+		if (!parsed.success) {
+			throw new RuleServiceError(
+				"protocol_error",
+				`Leader returned invalid rule summaries: ${parsed.error.message}`,
+			);
+		}
+		return parsed.data;
+	};
+
+	return {
+		listRules: async (input) =>
+			summariesResult(await call("list_rules", toParams(input))),
+		getRule: async (input) =>
+			ruleResult(await call("get_rule", toParams(input)), input.id),
+		upsertRule: async (input) =>
+			ruleResult(await call("upsert_rule", toParams(input)), input.id ?? ""),
+		patchRuleCss: async (input) =>
+			ruleResult(await call("patch_rule_css", toParams(input)), input.id),
+		toggleRule: async (input) =>
+			ruleResult(await call("toggle_rule", toParams(input)), input.id),
+		deleteRule: async (input) =>
+			ruleResult(await call("delete_rule", toParams(input)), input.id),
+		revertRule: async (input) =>
+			ruleResult(await call("revert_rule", toParams(input)), input.id),
+	};
+}
+
+/**
+ * Apply one already-authenticated RPC envelope to an application.
+ *
+ * This is the shared server side of the leader `/rpc` endpoint: the bridge
+ * only needs to read the bounded body, call this function, and serialize the
+ * response. Malformed envelopes, invalid operation parameters, and service
+ * failures all become structured {@link RpcResponse} values.
+ */
+export async function handleRpcRequest(
+	application: RuleApplication,
+	request: unknown,
+): Promise<RpcResponse> {
+	const parsed = RpcRequestSchema.safeParse(request);
+	if (!parsed.success) {
+		return errorResponse(
+			"invalid_request",
+			`Invalid RPC request: ${parsed.error.message}`,
+		);
+	}
+
+	try {
+		const result = await dispatchOperation(
+			application,
+			parsed.data.operation,
+			parsed.data.params,
+		);
+		return { protocolVersion: PROTOCOL_VERSION, ok: true, result };
+	} catch (error) {
+		const serviceError =
+			error instanceof RuleServiceError
+				? error
+				: new RuleServiceError("internal_error", errorMessage(error));
+		return errorResponse(
+			serviceError.code,
+			serviceError.message,
+			serviceError.details,
+		);
+	}
+}
+
+async function dispatchOperation(
+	application: RuleApplication,
+	operation: RpcOperation,
+	params: Record<string, unknown>,
+): Promise<unknown> {
+	switch (operation) {
+		case "list_rules":
+			return application.listRules(
+				parseParams(ListRulesParamsSchema, operation, params),
+			);
+		case "get_rule":
+			return application.getRule(
+				parseParams(RuleIdParamsSchema, operation, params),
+			);
+		case "upsert_rule":
+			return application.upsertRule(
+				parseParams(UpsertRuleParamsSchema, operation, params),
+			);
+		case "patch_rule_css":
+			return application.patchRuleCss(
+				parseParams(PatchRuleCssParamsSchema, operation, params),
+			);
+		case "toggle_rule":
+			return application.toggleRule(
+				parseParams(ToggleRuleParamsSchema, operation, params),
+			);
+		case "delete_rule":
+			return application.deleteRule(
+				parseParams(RuleIdParamsSchema, operation, params),
+			);
+		case "revert_rule":
+			return application.revertRule(
+				parseParams(RevertRuleParamsSchema, operation, params),
+			);
+	}
+}
+
+function parseParams<T>(
+	schema: z.ZodType<T>,
+	operation: string,
+	params: Record<string, unknown>,
+): T {
+	const parsed = schema.safeParse(params);
+	if (!parsed.success) {
+		throw new RuleServiceError(
+			"invalid_params",
+			`Invalid parameters for ${operation}: ${parsed.error.message}`,
+		);
+	}
+	return parsed.data;
+}
+
+function errorResponse(
+	code: string,
+	message: string,
+	details?: unknown,
+): RpcResponse {
+	return {
+		protocolVersion: PROTOCOL_VERSION,
+		ok: false,
+		error:
+			details === undefined ? { code, message } : { code, message, details },
+	};
+}
+
+/**
+ * Omit undefined keys so the envelope only carries supplied parameters.
+ */
+function toParams(input: object): Record<string, unknown> {
+	return Object.fromEntries(
+		Object.entries(input).filter(([, value]) => value !== undefined),
+	);
+}
+
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}

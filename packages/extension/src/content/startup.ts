@@ -1,6 +1,7 @@
 import type { StyleRule } from "@redesign-anything/shared";
 import { StyleRuleSchema, selectActiveRules } from "@redesign-anything/shared";
 import {
+	type CacheScope,
 	type CacheStorage,
 	readStyleCache,
 	selectCachedRules,
@@ -75,6 +76,10 @@ function currentLocation(): ContentLocation {
 	};
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function chromeStorageFromGlobal(): ChromeStorageLike | undefined {
 	const candidate = (
 		globalThis as {
@@ -83,6 +88,37 @@ function chromeStorageFromGlobal(): ChromeStorageLike | undefined {
 	).chrome?.storage;
 
 	return candidate;
+}
+
+/**
+ * Resolve the origin storage without letting a blocked `localStorage` getter
+ * abort startup. The cache adapter guards its own accesses as well.
+ */
+function resolveCacheStorage(
+	explicit: CacheStorage | undefined,
+): CacheStorage | undefined {
+	if (explicit !== undefined) {
+		return explicit;
+	}
+
+	try {
+		return window.localStorage;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Build a cache scope that omits `storage` when the origin storage could not
+ * be resolved. The adapter then retries the default access inside its own
+ * guard, so a failure degrades to "unavailable" instead of an exception.
+ */
+function buildCacheScope(
+	storage: CacheStorage | undefined,
+	origin: string,
+	url: string,
+): Partial<CacheScope> {
+	return storage === undefined ? { origin, url } : { storage, origin, url };
 }
 
 /**
@@ -141,7 +177,7 @@ export function startContentScript(
 ): ContentScriptHandle {
 	const document = options.document ?? globalThis.document;
 	const getLocation = options.getLocation ?? currentLocation;
-	const cacheStorage = options.localStorage ?? window.localStorage;
+	const cacheStorage = resolveCacheStorage(options.localStorage);
 	const chromeStorage = options.chrome ?? chromeStorageFromGlobal();
 	const Observer = options.MutationObserver ?? MutationObserver;
 	const eventTarget = options.eventTarget ?? window;
@@ -150,11 +186,9 @@ export function startContentScript(
 	const injector = new StyleInjector(document, initialLocation.href);
 
 	// 1. Synchronous cache restoration.
-	const cached = readStyleCache({
-		storage: cacheStorage,
-		origin: initialLocation.origin,
-		url: initialLocation.href,
-	});
+	const cached = readStyleCache(
+		buildCacheScope(cacheStorage, initialLocation.origin, initialLocation.href),
+	);
 	const cachedSelection = selectCachedRules(cached.cache, initialLocation.href);
 	injector.applyStartup(
 		cachedSelection.rules,
@@ -166,44 +200,47 @@ export function startContentScript(
 	 * Reconcile the page against authoritative extension storage.
 	 *
 	 * The read is generation protected: a slower earlier read can never
-	 * overwrite a newer result. A successful commit refreshes the origin cache
-	 * on a best-effort basis without changing extension storage.
+	 * overwrite a newer result. The URL and origin are captured when the
+	 * request starts, so the result always answers the request that created
+	 * it. A successful commit refreshes the origin cache on a best-effort
+	 * basis without changing extension storage.
 	 */
 	const reconcile = async (): Promise<void> => {
 		if (chromeStorage === undefined) {
 			return;
 		}
 
-		const token = injector.beginReconciliation(getLocation().href);
+		const requestLocation = getLocation();
+		const token = injector.beginReconciliation(requestLocation.href);
 
 		let data: Record<string, unknown>;
 		try {
-			data = await chromeStorage.local.get([
+			const response = await chromeStorage.local.get([
 				RULES_STORAGE_KEY,
 				PAUSED_ORIGINS_STORAGE_KEY,
 			]);
+			data = isRecord(response) ? response : {};
 		} catch {
 			// A failed read leaves the last known state in place.
 			return;
 		}
 
 		const allRules = parseStoredRules(data[RULES_STORAGE_KEY]);
-		const pausedOrigins = parsePausedOrigins(
-			data[PAUSED_ORIGINS_STORAGE_KEY],
-		);
-		const origin = getLocation().origin;
-		const paused = pausedOrigins.includes(origin);
+		const pausedOrigins = parsePausedOrigins(data[PAUSED_ORIGINS_STORAGE_KEY]);
+		const paused = pausedOrigins.includes(requestLocation.origin);
 		const matchingRules = paused ? [] : selectActiveRules(allRules, token.url);
 
 		if (!injector.commit(token, matchingRules, paused)) {
 			return;
 		}
 
-		writeStyleCache(allRules, paused, {
-			storage: cacheStorage,
-			origin,
-			url: token.url,
-		});
+		// Cache refresh runs after convergence and never throws; a blocked or
+		// full origin storage cannot undo the authoritative DOM state.
+		writeStyleCache(
+			allRules,
+			paused,
+			buildCacheScope(cacheStorage, requestLocation.origin, token.url),
+		);
 	};
 
 	// 2. Start authoritative reconciliation immediately.
@@ -234,9 +271,8 @@ export function startContentScript(
 	eventTarget.addEventListener("popstate", onNavigation);
 	eventTarget.addEventListener("hashchange", onNavigation);
 
-	const navigation = (
-		eventTarget as EventTarget & { navigation?: EventTarget }
-	).navigation;
+	const navigation = (eventTarget as EventTarget & { navigation?: EventTarget })
+		.navigation;
 	navigation?.addEventListener("currententrychange", onNavigation);
 
 	// 4. Defer attachment only until the document root exists.

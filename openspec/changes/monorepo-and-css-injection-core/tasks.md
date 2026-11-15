@@ -9,7 +9,7 @@
 ## 2. Implement shared rule contracts and selection
 
 - [x] 2.1 Implement Zod `RuleRevision` and `StyleRule` schemas with inferred exports and all required, optional, timestamp, version, and 20-revision constraints; add schema unit tests and verify valid fixtures, malformed records, unsupported pattern types, nonfinite numbers, and excess revisions pass or fail as specified.
-- [ ] 2.2 Implement exact, prefix, glob, URLPattern, and regex matching with a runtime-compatible URLPattern fallback and non-throwing invalid-pattern behavior; add URL matcher unit tests for every spec scenario and verify the shared matcher test suite passes in Node.
+- [x] 2.2 Implement exact, prefix, glob, URLPattern, and regex matching with a runtime-compatible URLPattern fallback and non-throwing invalid-pattern behavior; add URL matcher unit tests for every spec scenario and verify the shared matcher test suite passes in Node.
 - [ ] 2.3 Implement active-rule filtering and the four-part deterministic cascade comparator without mutating input arrays; add tests for disabled/deleted rules, manual negative/positive priority, all tiers, pattern length, ID ties, and repeatability, then verify all shared package tests pass.
 
 ## 3. Build synchronous cache restoration and DOM convergence

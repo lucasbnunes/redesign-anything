@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
 import {
 	MAX_RULE_REVISIONS,
 	RuleRevisionSchema,
 	StyleRuleSchema,
 } from "@redesign-anything/shared";
+import { describe, expect, it } from "vitest";
 
 /** A complete, valid rule fixture used as the base for malformed variants. */
 function validRule(): Record<string, unknown> {
@@ -158,11 +158,14 @@ describe("StyleRuleSchema", () => {
 		).toBe(false);
 	});
 
-	it.each([0, -1, 1.5])("rejects the non-positive-integer version %s", (version) => {
-		expect(StyleRuleSchema.safeParse({ ...validRule(), version }).success).toBe(
-			false,
-		);
-	});
+	it.each([0, -1, 1.5])(
+		"rejects the non-positive-integer version %s",
+		(version) => {
+			expect(
+				StyleRuleSchema.safeParse({ ...validRule(), version }).success,
+			).toBe(false);
+		},
+	);
 
 	it.each([
 		["priority", Number.POSITIVE_INFINITY],
@@ -194,10 +197,13 @@ describe("StyleRuleSchema", () => {
 	});
 
 	it(`accepts exactly ${MAX_RULE_REVISIONS} revisions`, () => {
-		const revisions = Array.from({ length: MAX_RULE_REVISIONS }, (_, index) => ({
-			version: index + 1,
-			createdAt: 1_700_000_000_000 + index,
-		}));
+		const revisions = Array.from(
+			{ length: MAX_RULE_REVISIONS },
+			(_, index) => ({
+				version: index + 1,
+				createdAt: 1_700_000_000_000 + index,
+			}),
+		);
 		expect(
 			StyleRuleSchema.safeParse({ ...validRule(), revisions }).success,
 		).toBe(true);

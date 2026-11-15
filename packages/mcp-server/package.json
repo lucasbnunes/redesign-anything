@@ -1,0 +1,14 @@
+{
+	"name": "@redesign-anything/mcp-server",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Model Context Protocol server for Redesign Anything.",
+	"exports": {
+		".": {
+			"types": "./src/index.ts",
+			"default": "./src/index.ts"
+		}
+	},
+	"types": "./src/index.ts"
+}

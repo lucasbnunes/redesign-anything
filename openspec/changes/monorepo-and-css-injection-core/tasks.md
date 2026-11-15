@@ -2,7 +2,7 @@
 
 ## 1. Establish and migrate the workspaces
 
-- [ ] 1.1 Create the `packages/shared`, `packages/mcp-server`, and `packages/extension` package manifests, root npm workspace configuration, `tsconfig.base.json`, project references, and root Vitest projects; run `npm install` and verify all three workspaces are listed and their TypeScript projects resolve.
+- [x] 1.1 Create the `packages/shared`, `packages/mcp-server`, and `packages/extension` package manifests, root npm workspace configuration, `tsconfig.base.json`, project references, and root Vitest projects; run `npm install` and verify all three workspaces are listed and their TypeScript projects resolve.
 - [ ] 1.2 Move the existing CRXJS manifest, Vite config, public assets, and source tree into `packages/extension`, update package-relative imports and root build/dev/check scripts, retain an MCP placeholder without runtime behavior, and verify `npm run build` produces the unmigrated template UI in `packages/extension/dist`.
 - [ ] 1.3 Replace the template README setup and structure sections with workspace commands, package boundaries, test instructions, and the new unpacked-extension path; verify each documented root command resolves successfully.
 

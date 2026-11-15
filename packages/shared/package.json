@@ -1,0 +1,18 @@
+{
+	"name": "@redesign-anything/shared",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Shared rule types, matching, and cascade ordering for Redesign Anything.",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./src/index.ts"
+		}
+	},
+	"types": "./dist/index.d.ts",
+	"dependencies": {
+		"urlpattern-polyfill": "^10.1.0",
+		"zod": "^4.6.7"
+	}
+}

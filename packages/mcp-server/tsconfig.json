@@ -1,0 +1,12 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.mcp-server.tsbuildinfo",
+		"lib": ["ES2023"],
+		"types": ["node"],
+		"rootDir": "./src",
+		"outDir": "./dist"
+	},
+	"include": ["src"],
+	"references": [{ "path": "../shared" }]
+}

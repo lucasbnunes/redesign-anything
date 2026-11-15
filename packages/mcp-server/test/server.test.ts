@@ -12,10 +12,19 @@ import {
 	createLeaderApplication,
 	handleRpcRequest,
 } from "../src/application.js";
+import type { BrowserApplication } from "../src/browser-broker.js";
+import { BrowserServiceError } from "../src/browser-broker.js";
 import { startRuleServer } from "../src/index.js";
 import { createRuleMcpServer } from "../src/server.js";
 import { RuleService } from "../src/service.js";
 import { RuleStorage } from "../src/storage.js";
+import {
+	computedStylesResult,
+	inspectDomResult,
+	listTabsResult,
+	PNG_DATA,
+	screenshotResult,
+} from "./browser-helpers.js";
 import { createTempDir, delay, removeTempDir, waitFor } from "./helpers.js";
 
 interface Fixture {
@@ -111,17 +120,21 @@ const createInput = {
 	css: "body { color: red; margin: 0; }",
 } as const;
 
-describe("MCP rule tool discovery", () => {
-	it("lists all seven tools with their required input fields", async () => {
+describe("MCP tool discovery", () => {
+	it("lists all eleven tools with their required input fields", async () => {
 		const fixture = await createFixture();
 		const { client } = await connectServer(fixture.application);
 
 		const { tools } = await client.listTools();
 
 		expect(tools.map((tool) => tool.name).sort()).toEqual([
+			"capture_screenshot",
 			"delete_rule",
+			"get_computed_styles",
 			"get_rule",
+			"inspect_dom",
 			"list_rules",
+			"list_tabs",
 			"patch_rule_css",
 			"revert_rule",
 			"toggle_rule",
@@ -135,9 +148,13 @@ describe("MCP rule tool discovery", () => {
 			]),
 		);
 		expect(required).toEqual({
+			capture_screenshot: [],
 			delete_rule: ["id"],
+			get_computed_styles: ["selector"],
 			get_rule: ["id"],
+			inspect_dom: [],
 			list_rules: [],
+			list_tabs: [],
 			patch_rule_css: ["id", "patches"],
 			revert_rule: ["id"],
 			toggle_rule: ["enabled", "id"],
@@ -528,5 +545,245 @@ describe("startRuleServer wiring", () => {
 		expect(await storage.readHistorySnapshot(created.id, 2)).toBe(edited);
 		expect(onCommitted).toHaveBeenCalledTimes(2);
 		expect(onCommitted).toHaveBeenLastCalledWith(updated);
+	});
+});
+
+interface BrowserCalls {
+	operation: string;
+	params: unknown;
+}
+
+/**
+ * A leader browser delegate with canonical results and recorded parameters.
+ */
+function createBrowserApplication(
+	overrides: Partial<BrowserApplication> = {},
+): { browser: BrowserApplication; calls: BrowserCalls[] } {
+	const calls: BrowserCalls[] = [];
+	const browser: BrowserApplication = {
+		listTabs: async (params) => {
+			calls.push({ operation: "list_tabs", params });
+			return listTabsResult(11);
+		},
+		inspectDom: async (params) => {
+			calls.push({ operation: "inspect_dom", params });
+			return inspectDomResult("main");
+		},
+		getComputedStyles: async (params) => {
+			calls.push({ operation: "get_computed_styles", params });
+			return computedStylesResult();
+		},
+		captureScreenshot: async (params) => {
+			calls.push({ operation: "capture_screenshot", params });
+			return screenshotResult();
+		},
+		...overrides,
+	};
+	return { browser, calls };
+}
+
+describe("MCP browser tool results", () => {
+	async function connectBrowser(
+		options: { overrides?: Partial<BrowserApplication> } = {},
+	): Promise<{
+		client: Client;
+		calls: BrowserCalls[];
+	}> {
+		const fixture = await createFixture(1_000_000);
+		const { browser, calls } = createBrowserApplication(options.overrides);
+		const application = createLeaderApplication(fixture.service, browser);
+		const { client } = await connectServer(application);
+		return { client, calls };
+	}
+
+	it("returns text plus structured content for each inspection tool", async () => {
+		const { client, calls } = await connectBrowser();
+
+		const tabs = (await client.callTool({
+			name: "list_tabs",
+			arguments: {},
+		})) as CallToolResult;
+		expect(payloadOf(tabs)).toEqual(listTabsResult(11));
+		const tabsText = tabs.content[0];
+		if (tabsText?.type === "text") {
+			expect(JSON.parse(tabsText.text)).toEqual(tabs.structuredContent);
+		}
+
+		const dom = (await client.callTool({
+			name: "inspect_dom",
+			arguments: { selector: "#hero", includeAttributes: true },
+		})) as CallToolResult;
+		expect(payloadOf(dom)).toEqual(inspectDomResult("main"));
+		expect(calls[1]).toEqual({
+			operation: "inspect_dom",
+			params: {
+				selector: "#hero",
+				maxDepth: 6,
+				includeAttributes: true,
+			},
+		});
+
+		const styles = (await client.callTool({
+			name: "get_computed_styles",
+			arguments: { selector: ".card" },
+		})) as CallToolResult;
+		expect(payloadOf(styles)).toEqual(computedStylesResult());
+		const styleParams = calls[2]?.params as {
+			selector: string;
+			properties: string[];
+		};
+		expect(styleParams.selector).toBe(".card");
+		expect(styleParams.properties).toContain("display");
+	});
+
+	it("returns a single image block for capture_screenshot", async () => {
+		const { client, calls } = await connectBrowser();
+
+		const result = (await client.callTool({
+			name: "capture_screenshot",
+			arguments: { disableRedesign: true },
+		})) as CallToolResult;
+
+		expect(result.isError).toBeFalsy();
+		expect(result.content).toHaveLength(1);
+		expect(result.content[0]).toEqual({
+			type: "image",
+			data: PNG_DATA,
+			mimeType: "image/png",
+		});
+		expect(result.structuredContent).toBeUndefined();
+		expect(calls[0]).toEqual({
+			operation: "capture_screenshot",
+			params: { disableRedesign: true },
+		});
+	});
+
+	it("maps browser failures to tool errors with their code", async () => {
+		const { client } = await connectBrowser({
+			overrides: {
+				inspectDom: async () => {
+					throw new BrowserServiceError(
+						"target_restricted",
+						"The tab cannot host the content script",
+					);
+				},
+			},
+		});
+
+		const result = (await client.callTool({
+			name: "inspect_dom",
+			arguments: {},
+		})) as CallToolResult;
+
+		expect(result.isError).toBe(true);
+		const text = result.content[0];
+		if (text?.type === "text") {
+			expect(text.text).toContain("target_restricted");
+			expect(text.text).toContain("cannot host");
+		}
+	});
+
+	it("rejects invalid browser arguments before reaching the extension", async () => {
+		const { client, calls } = await connectBrowser();
+
+		const tooDeep = (await client.callTool({
+			name: "inspect_dom",
+			arguments: { maxDepth: 99 },
+		})) as CallToolResult;
+		expect(tooDeep.isError).toBe(true);
+
+		const missingSelector = (await client.callTool({
+			name: "get_computed_styles",
+			arguments: {},
+		})) as CallToolResult;
+		expect(missingSelector.isError).toBe(true);
+
+		const unknownOperation = (await client.callTool({
+			name: "capture_screenshot",
+			arguments: { tabId: -1 },
+		})) as CallToolResult;
+		expect(unknownOperation.isError).toBe(true);
+
+		expect(calls).toEqual([]);
+	});
+});
+
+describe("browser tool follower forwarding", () => {
+	it("forwards all four browser operations and validates the results", async () => {
+		const fixture = await createFixture(1_000_000);
+		const { browser } = createBrowserApplication();
+		const leader = createLeaderApplication(fixture.service, browser);
+		const requests: unknown[] = [];
+		const follower = createFollowerApplication(async (request) => {
+			requests.push(request);
+			return handleRpcRequest(leader, request);
+		});
+
+		expect(await follower.listTabs({})).toEqual(listTabsResult(11));
+		expect(await follower.inspectDom({ maxDepth: 2 })).toEqual(
+			inspectDomResult("main"),
+		);
+		expect(await follower.getComputedStyles({ selector: "#hero" })).toEqual(
+			computedStylesResult(),
+		);
+		expect(await follower.captureScreenshot({ disableRedesign: true })).toEqual(
+			screenshotResult(),
+		);
+
+		expect(
+			requests.map((request) => (request as { operation?: string }).operation),
+		).toEqual([
+			"list_tabs",
+			"inspect_dom",
+			"get_computed_styles",
+			"capture_screenshot",
+		]);
+	});
+
+	it("rejects a result that does not match the requested operation", async () => {
+		const follower = createFollowerApplication(async () => ({
+			protocolVersion: 1,
+			ok: true,
+			result: inspectDomResult(),
+		}));
+
+		await expect(follower.listTabs({})).rejects.toMatchObject({
+			code: "protocol_error",
+		});
+	});
+
+	it("rejects a malformed browser result before MCP sees it", async () => {
+		const follower = createFollowerApplication(async () => ({
+			protocolVersion: 1,
+			ok: true,
+			result: { operation: "list_tabs", tabs: "not-an-array" },
+		}));
+
+		await expect(follower.listTabs({})).rejects.toMatchObject({
+			code: "protocol_error",
+		});
+	});
+
+	it("preserves browser error codes from the leader", async () => {
+		const fixture = await createFixture(1_000_000);
+		const { browser } = createBrowserApplication({
+			captureScreenshot: async () => {
+				throw new BrowserServiceError(
+					"capture_timeout",
+					"The paint barrier did not complete",
+				);
+			},
+		});
+		const leader = createLeaderApplication(fixture.service, browser);
+		const follower = createFollowerApplication(async (request) =>
+			handleRpcRequest(leader, request),
+		);
+
+		await expect(
+			follower.captureScreenshot({ disableRedesign: false }),
+		).rejects.toMatchObject({
+			code: "capture_timeout",
+			message: "The paint barrier did not complete",
+		});
 	});
 });

@@ -1,4 +1,10 @@
 import type {
+	BrowserOperation,
+	BrowserResult,
+	CaptureScreenshotResult,
+	GetComputedStylesResult,
+	InspectDomResult,
+	ListTabsResult,
 	RpcOperation,
 	RpcRequest,
 	RpcResponse,
@@ -6,6 +12,10 @@ import type {
 	StyleRule,
 } from "@redesign-anything/shared";
 import {
+	CaptureScreenshotParamsSchema,
+	GetComputedStylesParamsSchema,
+	InspectDomParamsSchema,
+	ListTabsParamsSchema,
 	PatternTypeSchema,
 	PROTOCOL_VERSION,
 	RpcRequestSchema,
@@ -14,6 +24,12 @@ import {
 	StyleRuleSchema,
 } from "@redesign-anything/shared";
 import { z } from "zod";
+import {
+	type BrowserApplication,
+	BrowserServiceError,
+	createUnavailableBrowserApplication,
+	parseBrowserResult,
+} from "./browser-broker.js";
 import type {
 	DeleteRuleInput,
 	ListRulesQuery,
@@ -27,13 +43,13 @@ import type {
 import { RuleServiceError } from "./service.js";
 
 /**
- * The single application interface behind every MCP rule tool.
+ * The single application interface behind every MCP rule and browser tool.
  *
- * Both the leader (local service) and the follower (leader RPC) implement it,
- * so validation, version semantics, revisions, and error mapping cannot drift
- * between process roles.
+ * Both the leader (local service plus browser broker) and the follower (leader
+ * RPC) implement it, so validation, version semantics, revisions, browser
+ * correlation, and error mapping cannot drift between process roles.
  */
-export interface RuleApplication {
+export interface RuleApplication extends BrowserApplication {
 	listRules(input: ListRulesQuery): Promise<RuleSummary[]>;
 	getRule(input: { id: string }): Promise<StyleRule>;
 	upsertRule(input: UpsertRuleInput): Promise<StyleRule>;
@@ -103,9 +119,16 @@ export const RevertRuleParamsSchema = z.object({
 const RuleListResultSchema = z.array(RuleSummarySchema);
 
 /**
- * Return the leader application backed by the local rule service.
+ * Return the leader application backed by the local rule service and broker.
+ *
+ * The browser delegate is the bridge's broker, which owns the extension
+ * socket; a caller without a bridge gets structured
+ * `extension_unavailable` failures instead of a missing method.
  */
-export function createLeaderApplication(service: RuleService): RuleApplication {
+export function createLeaderApplication(
+	service: RuleService,
+	browser: BrowserApplication = createUnavailableBrowserApplication(),
+): RuleApplication {
 	return {
 		listRules: async (input) => service.listRules(input),
 		getRule: async (input) => service.getRule(input.id),
@@ -114,6 +137,10 @@ export function createLeaderApplication(service: RuleService): RuleApplication {
 		toggleRule: async (input) => service.toggleRule(input),
 		deleteRule: async (input) => service.deleteRule(input),
 		revertRule: async (input) => service.revertRule(input),
+		listTabs: async (input) => browser.listTabs(input),
+		inspectDom: async (input) => browser.inspectDom(input),
+		getComputedStyles: async (input) => browser.getComputedStyles(input),
+		captureScreenshot: async (input) => browser.captureScreenshot(input),
 	};
 }
 
@@ -228,6 +255,26 @@ export function createFollowerApplication(send: RpcSend): RuleApplication {
 		return parsed.data;
 	};
 
+	/**
+	 * Forward one browser operation and validate its operation-specific result.
+	 *
+	 * The leader owns the extension connection, so a follower never opens one;
+	 * it only proves the payload matches the operation it requested.
+	 */
+	const browserResult = async (
+		operation: BrowserOperation,
+		params: Record<string, unknown>,
+	): Promise<BrowserResult> => {
+		const parsed = parseBrowserResult(operation, await call(operation, params));
+		if (!parsed.ok) {
+			throw new RuleServiceError(
+				"protocol_error",
+				`Leader returned an invalid ${operation} result: ${parsed.message}`,
+			);
+		}
+		return parsed.result;
+	};
+
 	return {
 		listRules: async (input) =>
 			summariesResult(await call("list_rules", toParams(input))),
@@ -243,6 +290,20 @@ export function createFollowerApplication(send: RpcSend): RuleApplication {
 			ruleResult(await call("delete_rule", toParams(input)), input.id),
 		revertRule: async (input) =>
 			ruleResult(await call("revert_rule", toParams(input)), input.id),
+		listTabs: async (input) =>
+			(await browserResult("list_tabs", toParams(input))) as ListTabsResult,
+		inspectDom: async (input) =>
+			(await browserResult("inspect_dom", toParams(input))) as InspectDomResult,
+		getComputedStyles: async (input) =>
+			(await browserResult(
+				"get_computed_styles",
+				toParams(input),
+			)) as GetComputedStylesResult,
+		captureScreenshot: async (input) =>
+			(await browserResult(
+				"capture_screenshot",
+				toParams(input),
+			)) as CaptureScreenshotResult,
 	};
 }
 
@@ -274,16 +335,34 @@ export async function handleRpcRequest(
 		);
 		return { protocolVersion: PROTOCOL_VERSION, ok: true, result };
 	} catch (error) {
-		const serviceError =
-			error instanceof RuleServiceError
-				? error
-				: new RuleServiceError("internal_error", errorMessage(error));
-		return errorResponse(
-			serviceError.code,
-			serviceError.message,
-			serviceError.details,
-		);
+		const failure = toCodedFailure(error);
+		return errorResponse(failure.code, failure.message, failure.details);
 	}
+}
+
+/**
+ * A failure that already carries a stable wire code.
+ *
+ * Rule and browser failures share one namespace over `/rpc` and MCP, so the
+ * mapper never rewrites an extension code such as `capture_timeout`.
+ */
+export interface CodedFailure {
+	readonly code: string;
+	readonly message: string;
+	readonly details: unknown;
+}
+
+/**
+ * Preserve rule and browser error codes; wrap anything else as internal.
+ */
+export function toCodedFailure(error: unknown): CodedFailure {
+	if (
+		error instanceof RuleServiceError ||
+		error instanceof BrowserServiceError
+	) {
+		return error;
+	}
+	return new RuleServiceError("internal_error", errorMessage(error));
 }
 
 async function dispatchOperation(
@@ -319,6 +398,22 @@ async function dispatchOperation(
 		case "revert_rule":
 			return application.revertRule(
 				parseParams(RevertRuleParamsSchema, operation, params),
+			);
+		case "list_tabs":
+			return application.listTabs(
+				parseParams(ListTabsParamsSchema, operation, params),
+			);
+		case "inspect_dom":
+			return application.inspectDom(
+				parseParams(InspectDomParamsSchema, operation, params),
+			);
+		case "get_computed_styles":
+			return application.getComputedStyles(
+				parseParams(GetComputedStylesParamsSchema, operation, params),
+			);
+		case "capture_screenshot":
+			return application.captureScreenshot(
+				parseParams(CaptureScreenshotParamsSchema, operation, params),
 			);
 	}
 }

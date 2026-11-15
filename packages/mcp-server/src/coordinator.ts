@@ -8,7 +8,18 @@
  * waits a random jitter and tries to bind; one wins and loads storage and the
  * watcher before serving, while the losers reconnect as followers.
  */
-import type { RuleSummary, StyleRule } from "@redesign-anything/shared";
+import type {
+	CaptureScreenshotParams,
+	CaptureScreenshotResult,
+	GetComputedStylesParams,
+	GetComputedStylesResult,
+	InspectDomParams,
+	InspectDomResult,
+	ListTabsParams,
+	ListTabsResult,
+	RuleSummary,
+	StyleRule,
+} from "@redesign-anything/shared";
 import type { RuleApplication } from "./application.js";
 import {
 	createFetchRpcSend,
@@ -62,6 +73,10 @@ export interface RuleServerRuntimeOptions {
 	timers?: TimerApi;
 	/** Bounded RPC and WebSocket payload size. */
 	maxBodyBytes?: number;
+	/** Bounded browser response size enforced by the leader broker. */
+	maxBrowserResponseBytes?: number;
+	/** Bound for one in-flight browser call. */
+	browserRequestTimeoutMs?: number;
 	/** Override for the random election delay, mainly for tests. */
 	electionJitterMs?: () => number;
 	onCommitted?: (rule: StyleRule) => void | Promise<void>;
@@ -107,6 +122,16 @@ function createSwitchableApplication(
 			target.deleteRule(input),
 		revertRule: (input: RevertRuleInput): Promise<StyleRule> =>
 			target.revertRule(input),
+		listTabs: (input: ListTabsParams): Promise<ListTabsResult> =>
+			target.listTabs(input),
+		inspectDom: (input: InspectDomParams): Promise<InspectDomResult> =>
+			target.inspectDom(input),
+		getComputedStyles: (
+			input: GetComputedStylesParams,
+		): Promise<GetComputedStylesResult> => target.getComputedStyles(input),
+		captureScreenshot: (
+			input: CaptureScreenshotParams,
+		): Promise<CaptureScreenshotResult> => target.captureScreenshot(input),
 	};
 }
 
@@ -131,6 +156,18 @@ const uninitializedApplication: RuleApplication = {
 		throw new Error("Rule server role is not initialized");
 	},
 	revertRule: async () => {
+		throw new Error("Rule server role is not initialized");
+	},
+	listTabs: async () => {
+		throw new Error("Rule server role is not initialized");
+	},
+	inspectDom: async () => {
+		throw new Error("Rule server role is not initialized");
+	},
+	getComputedStyles: async () => {
+		throw new Error("Rule server role is not initialized");
+	},
+	captureScreenshot: async () => {
 		throw new Error("Rule server role is not initialized");
 	},
 };
@@ -273,6 +310,12 @@ export class RuleServerRuntime {
 			...(this.#options.maxBodyBytes === undefined
 				? {}
 				: { maxBodyBytes: this.#options.maxBodyBytes }),
+			...(this.#options.maxBrowserResponseBytes === undefined
+				? {}
+				: { maxBrowserResponseBytes: this.#options.maxBrowserResponseBytes }),
+			...(this.#options.browserRequestTimeoutMs === undefined
+				? {}
+				: { browserRequestTimeoutMs: this.#options.browserRequestTimeoutMs }),
 			...(this.#options.keepAliveIntervalMs === undefined
 				? {}
 				: { keepAliveIntervalMs: this.#options.keepAliveIntervalMs }),
@@ -289,6 +332,7 @@ export class RuleServerRuntime {
 	async #adoptLeader(bridge: LoopbackBridge): Promise<void> {
 		const resources = await openLeaderResources({
 			dataDir: this.#options.dataDir,
+			browser: bridge.browser,
 			...(this.#options.debounceMs === undefined
 				? {}
 				: { debounceMs: this.#options.debounceMs }),

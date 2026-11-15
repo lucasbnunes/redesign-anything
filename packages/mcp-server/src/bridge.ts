@@ -22,6 +22,12 @@ import {
 } from "@redesign-anything/shared";
 import { type RawData, WebSocket, WebSocketServer } from "ws";
 import { handleRpcRequest, type RuleApplication } from "./application.js";
+import {
+	BROWSER_WS_MAX_PAYLOAD_BYTES,
+	BrowserBroker,
+	type BrowserPeer,
+	recoverBrowserResponseId,
+} from "./browser-broker.js";
 import type { ExtensionSyncHandler } from "./extension-sync.js";
 import {
 	DEFAULT_KEEPALIVE_INTERVAL_MS,
@@ -43,7 +49,12 @@ export const DEFAULT_MAX_BODY_BYTES = 1_048_576;
 /** HTTP path used by followers for MCP rule operations. */
 export const RPC_PATH = "/rpc";
 
-/** WebSocket path used by the browser extension. */
+/**
+ * WebSocket path used by the browser extension.
+ *
+ * This socket carries synchronization and browser responses, so it uses the
+ * {@link BROWSER_WS_MAX_PAYLOAD_BYTES} budget instead of the HTTP body limit.
+ */
 export const EXTENSION_PATH = "/ws";
 
 /** WebSocket path used by follower processes. */
@@ -100,6 +111,16 @@ export interface LoopbackBridgeOptions {
 	port?: number;
 	/** Bounded request and WebSocket payload size. */
 	maxBodyBytes?: number;
+	/**
+	 * Bounded browser response size enforced by the broker.
+	 *
+	 * The extension socket still accepts up to the larger of this value and
+	 * {@link BROWSER_WS_MAX_PAYLOAD_BYTES}, so an oversized response fails its
+	 * own call instead of terminating the shared connection.
+	 */
+	maxBrowserResponseBytes?: number;
+	/** Bound for one in-flight browser call. */
+	browserRequestTimeoutMs?: number;
 	/** Application-level keep-alive interval. */
 	keepAliveIntervalMs?: number;
 	/** Scheduler used for keep-alive, injectable for fake timers. */
@@ -247,8 +268,10 @@ function readBoundedBody(
 export class LoopbackBridge {
 	readonly #requestedPort: number;
 	readonly #maxBodyBytes: number;
+	readonly #extensionMaxPayloadBytes: number;
 	readonly #keepAliveIntervalMs: number;
 	readonly #timers: TimerApi;
+	readonly #browser: BrowserBroker;
 
 	#http: Server | undefined;
 	#extensionServer: WebSocketServer | undefined;
@@ -259,14 +282,28 @@ export class LoopbackBridge {
 
 	readonly #extensionSockets = new Set<WebSocket>();
 	readonly #followerSockets = new Set<WebSocket>();
+	readonly #browserPeers = new Map<WebSocket, BrowserPeer>();
 	readonly #keepAlives = new Map<WebSocket, KeepAliveMonitor>();
 
 	constructor(options: LoopbackBridgeOptions = {}) {
 		this.#requestedPort = options.port ?? DEFAULT_BRIDGE_PORT;
 		this.#maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+		const maxBrowserResponseBytes =
+			options.maxBrowserResponseBytes ?? BROWSER_WS_MAX_PAYLOAD_BYTES;
+		this.#extensionMaxPayloadBytes = Math.max(
+			BROWSER_WS_MAX_PAYLOAD_BYTES,
+			maxBrowserResponseBytes,
+		);
 		this.#keepAliveIntervalMs =
 			options.keepAliveIntervalMs ?? DEFAULT_KEEPALIVE_INTERVAL_MS;
 		this.#timers = options.timers ?? systemTimers;
+		this.#browser = new BrowserBroker({
+			timers: this.#timers,
+			maxResponseBytes: maxBrowserResponseBytes,
+			...(options.browserRequestTimeoutMs === undefined
+				? {}
+				: { requestTimeoutMs: options.browserRequestTimeoutMs }),
+		});
 	}
 
 	/** The bound port. Valid after {@link listen} succeeds. */
@@ -297,6 +334,16 @@ export class LoopbackBridge {
 	/** Number of connected extension peers. */
 	get extensionClients(): number {
 		return this.#extensionSockets.size;
+	}
+
+	/**
+	 * The browser broker that ships operations to the single extension peer.
+	 *
+	 * The leader application delegates its browser methods to this object, and
+	 * it is only useful while the bridge is listening and attached.
+	 */
+	get browser(): BrowserBroker {
+		return this.#browser;
 	}
 
 	/** Number of connected follower peers. */
@@ -348,7 +395,7 @@ export class LoopbackBridge {
 
 		this.#extensionServer = new WebSocketServer({
 			noServer: true,
-			maxPayload: this.#maxBodyBytes,
+			maxPayload: this.#extensionMaxPayloadBytes,
 		});
 		this.#followerServer = new WebSocketServer({
 			noServer: true,
@@ -395,6 +442,7 @@ export class LoopbackBridge {
 		}
 		this.#closed = true;
 		this.#context = undefined;
+		this.#browser.close();
 
 		for (const monitor of this.#keepAlives.values()) {
 			monitor.stop();
@@ -409,6 +457,7 @@ export class LoopbackBridge {
 		}
 		this.#extensionSockets.clear();
 		this.#followerSockets.clear();
+		this.#browserPeers.clear();
 
 		this.#extensionServer?.close();
 		this.#followerServer?.close();
@@ -571,6 +620,14 @@ export class LoopbackBridge {
 		}
 		this.#extensionSockets.add(socket);
 		context.sync.add(socket);
+		const peer: BrowserPeer = {
+			isOpen: () => socket.readyState === WebSocket.OPEN,
+			send: (data) => {
+				socketSend(socket, data);
+			},
+		};
+		this.#browserPeers.set(socket, peer);
+		this.#browser.add(peer);
 		this.#startKeepAlive(socket);
 		socket.on("message", (data) => {
 			void this.#handleSocketMessage(socket, data, "extension");
@@ -600,6 +657,11 @@ export class LoopbackBridge {
 	#removeSocket(socket: WebSocket): void {
 		this.#extensionSockets.delete(socket);
 		this.#followerSockets.delete(socket);
+		const peer = this.#browserPeers.get(socket);
+		if (peer !== undefined) {
+			this.#browserPeers.delete(socket);
+			this.#browser.remove(peer);
+		}
 		this.#context?.sync.remove(socket);
 		const monitor = this.#keepAlives.get(socket);
 		if (monitor !== undefined) {
@@ -635,8 +697,9 @@ export class LoopbackBridge {
 		}
 
 		let parsed: unknown;
+		const text = rawDataText(data);
 		try {
-			parsed = JSON.parse(rawDataText(data));
+			parsed = JSON.parse(text);
 		} catch {
 			this.#sendProtocolError(socket, "invalid-message", "Not valid JSON");
 			return;
@@ -646,11 +709,18 @@ export class LoopbackBridge {
 			kind === "extension" ? ExtensionMessageSchema : FollowerMessageSchema;
 		const result = schema.safeParse(parsed);
 		if (!result.success) {
-			this.#sendProtocolError(
-				socket,
-				"invalid-message",
-				result.error.issues[0]?.message ?? "Message failed validation",
-			);
+			const reason =
+				result.error.issues[0]?.message ?? "Message failed validation";
+			if (kind === "extension") {
+				// A malformed browser response still correlates with its call, so
+				// fail that call instead of leaving it to time out.
+				const requestId = recoverBrowserResponseId(parsed);
+				const peer = this.#browserPeers.get(socket);
+				if (requestId !== null && peer !== undefined) {
+					this.#browser.rejectMalformedResponse(peer, requestId, reason);
+				}
+			}
+			this.#sendProtocolError(socket, "invalid-message", reason);
 			return;
 		}
 
@@ -666,6 +736,26 @@ export class LoopbackBridge {
 				return;
 			case "follower-hello":
 				return;
+			case "browser-response": {
+				const peer = this.#browserPeers.get(socket);
+				if (kind !== "extension" || peer === undefined) {
+					this.#sendProtocolError(
+						socket,
+						"invalid-message",
+						"Browser responses are only accepted from extension peers",
+					);
+					return;
+				}
+				const status = this.#browser.handleResponse(
+					peer,
+					message,
+					Buffer.byteLength(text, "utf8"),
+				);
+				if (status !== "accepted") {
+					this.#sendProtocolError(socket, status, "Browser response rejected");
+				}
+				return;
+			}
 			default:
 				await context.sync.handleMessage(socket, message as ExtensionMessage);
 		}

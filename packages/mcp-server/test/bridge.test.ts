@@ -172,6 +172,22 @@ function createApplication(): {
 			calls.push("revert_rule");
 			throw new Error("not implemented");
 		},
+		listTabs: async () => {
+			calls.push("list_tabs");
+			throw new Error("not implemented");
+		},
+		inspectDom: async () => {
+			calls.push("inspect_dom");
+			throw new Error("not implemented");
+		},
+		getComputedStyles: async () => {
+			calls.push("get_computed_styles");
+			throw new Error("not implemented");
+		},
+		captureScreenshot: async () => {
+			calls.push("capture_screenshot");
+			throw new Error("not implemented");
+		},
 	};
 	return { application, calls };
 }

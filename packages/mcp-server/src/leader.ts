@@ -9,6 +9,7 @@ import {
 	createLeaderApplication,
 	type RuleApplication,
 } from "./application.js";
+import type { BrowserApplication } from "./browser-broker.js";
 import { RuleService } from "./service.js";
 import { RuleStorage } from "./storage.js";
 import type { ExternalStylesheetEdit } from "./watcher.js";
@@ -19,6 +20,14 @@ import { StylesheetWatcher } from "./watcher.js";
  */
 export interface LeaderResourceOptions {
 	dataDir: string;
+	/**
+	 * Browser delegate for the leader application.
+	 *
+	 * The coordinator passes the bridge's broker so browser calls reach the
+	 * extension socket the bridge owns. Without one every browser call fails
+	 * with `extension_unavailable`.
+	 */
+	browser?: BrowserApplication;
 	/** Per-file watcher debounce override, mainly for tests. */
 	debounceMs?: number;
 	/** Called once per committed rule, after durability. */
@@ -104,7 +113,10 @@ export async function openLeaderResources(
 		storage,
 		service,
 		watcher,
-		application: createLeaderApplication(service),
+		application:
+			options.browser === undefined
+				? createLeaderApplication(service)
+				: createLeaderApplication(service, options.browser),
 		close: async () => {
 			unsubscribe();
 			service.close();

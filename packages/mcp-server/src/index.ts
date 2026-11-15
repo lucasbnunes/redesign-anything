@@ -20,10 +20,23 @@ export {
 	isAllowedOrigin,
 	LoopbackBridge,
 } from "./bridge.js";
+export {
+	BROWSER_BROKER_ERROR_CODES,
+	BROWSER_WS_MAX_PAYLOAD_BYTES,
+	type BrowserApplication,
+	BrowserBroker,
+	BrowserServiceError,
+	DEFAULT_BROWSER_REQUEST_TIMEOUT_MS,
+} from "./browser-broker.js";
 export { defaultElectionJitterMs } from "./coordinator.js";
 export { LeaderExtensionSync } from "./extension-sync.js";
 export { FollowerConnection } from "./follower.js";
 export { DEFAULT_KEEPALIVE_INTERVAL_MS } from "./keep-alive.js";
+export {
+	BROWSER_TOOL_NAMES,
+	MCP_TOOL_NAMES,
+	RULE_TOOL_NAMES,
+} from "./server.js";
 export type { RuleServerRole };
 
 /**
@@ -157,6 +170,10 @@ export interface RuleServerOptions extends RuleServerHooks {
 	timers?: TimerApi;
 	/** Bounded RPC and WebSocket payload size. */
 	maxBodyBytes?: number;
+	/** Bounded browser response size enforced by the leader broker. */
+	maxBrowserResponseBytes?: number;
+	/** Bound for one in-flight browser call. */
+	browserRequestTimeoutMs?: number;
 	/** Random election delay override, mainly for tests. */
 	electionJitterMs?: () => number;
 }
@@ -203,6 +220,12 @@ export async function startRuleServer(
 		...(options.maxBodyBytes === undefined
 			? {}
 			: { maxBodyBytes: options.maxBodyBytes }),
+		...(options.maxBrowserResponseBytes === undefined
+			? {}
+			: { maxBrowserResponseBytes: options.maxBrowserResponseBytes }),
+		...(options.browserRequestTimeoutMs === undefined
+			? {}
+			: { browserRequestTimeoutMs: options.browserRequestTimeoutMs }),
 		...(options.electionJitterMs === undefined
 			? {}
 			: { electionJitterMs: options.electionJitterMs }),

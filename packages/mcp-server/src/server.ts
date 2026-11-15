@@ -4,6 +4,12 @@ import type {
 	CallToolResult,
 	Implementation,
 } from "@modelcontextprotocol/sdk/types.js";
+import {
+	CaptureScreenshotParamsSchema,
+	GetComputedStylesParamsSchema,
+	InspectDomParamsSchema,
+	ListTabsParamsSchema,
+} from "@redesign-anything/shared";
 import type { RuleApplication } from "./application.js";
 import {
 	ListRulesParamsSchema,
@@ -11,9 +17,9 @@ import {
 	RevertRuleParamsSchema,
 	RuleIdParamsSchema,
 	ToggleRuleParamsSchema,
+	toCodedFailure,
 	UpsertRuleParamsSchema,
 } from "./application.js";
-import { RuleServiceError } from "./service.js";
 
 /**
  * MCP server identity reported during initialization.
@@ -34,6 +40,27 @@ export const RULE_TOOL_NAMES = [
 	"toggle_rule",
 	"delete_rule",
 	"revert_rule",
+] as const;
+
+/**
+ * The four browser tools exposed beside the rule tools.
+ *
+ * Inspection tools return JSON text plus structured content, while
+ * `capture_screenshot` returns a single image block.
+ */
+export const BROWSER_TOOL_NAMES = [
+	"list_tabs",
+	"inspect_dom",
+	"get_computed_styles",
+	"capture_screenshot",
+] as const;
+
+/**
+ * Every MCP tool this build registers.
+ */
+export const MCP_TOOL_NAMES = [
+	...RULE_TOOL_NAMES,
+	...BROWSER_TOOL_NAMES,
 ] as const;
 
 /**
@@ -163,6 +190,79 @@ export function createRuleMcpServer(
 		},
 	);
 
+	server.registerTool(
+		"list_tabs",
+		{
+			description:
+				"List browser tabs with their numeric Chrome tab IDs, URL, title, activation state, and the IDs of enabled rules that match each URL.",
+			inputSchema: ListTabsParamsSchema,
+		},
+		async (input) => {
+			try {
+				return payloadResult(await application.listTabs(input));
+			} catch (error) {
+				return errorResult(error);
+			}
+		},
+	);
+
+	server.registerTool(
+		"inspect_dom",
+		{
+			description:
+				"Serialize the rendered DOM of a tab, or of a selector inside it, with bounded depth, text previews, and safe attributes. Runs on the active tab when tabId is omitted.",
+			inputSchema: InspectDomParamsSchema,
+		},
+		async (input) => {
+			try {
+				return payloadResult(await application.inspectDom(input));
+			} catch (error) {
+				return errorResult(error);
+			}
+		},
+	);
+
+	server.registerTool(
+		"get_computed_styles",
+		{
+			description:
+				"Return computed styles, inline declarations, and bounding rectangles for up to ten elements matching a selector. Runs on the active tab when tabId is omitted.",
+			inputSchema: GetComputedStylesParamsSchema,
+		},
+		async (input) => {
+			try {
+				return payloadResult(await application.getComputedStyles(input));
+			} catch (error) {
+				return errorResult(error);
+			}
+		},
+	);
+
+	server.registerTool(
+		"capture_screenshot",
+		{
+			description:
+				"Capture the visible area of a tab as a PNG image. Set disableRedesign to true to hide injected redesign presentation in the image.",
+			inputSchema: CaptureScreenshotParamsSchema,
+		},
+		async (input) => {
+			try {
+				const screenshot = await application.captureScreenshot(input);
+				return {
+					content: [
+						{
+							type: "image",
+							data: screenshot.data,
+							mimeType: screenshot.mimeType,
+						},
+					],
+				};
+			} catch (error) {
+				return errorResult(error);
+			}
+		},
+	);
+
 	return server;
 }
 
@@ -191,25 +291,19 @@ function payloadResult(payload: Record<string, unknown>): CallToolResult {
 }
 
 /**
- * Map a service failure to an MCP tool error with its stable code.
+ * Map a service or browser failure to an MCP tool error with its stable code.
  */
 function errorResult(error: unknown): CallToolResult {
-	const serviceError =
-		error instanceof RuleServiceError
-			? error
-			: new RuleServiceError(
-					"internal_error",
-					error instanceof Error ? error.message : String(error),
-				);
+	const failure = toCodedFailure(error);
 	const details =
-		serviceError.details === undefined
+		failure.details === undefined
 			? ""
-			: ` (${JSON.stringify(serviceError.details)})`;
+			: ` (${JSON.stringify(failure.details)})`;
 	return {
 		content: [
 			{
 				type: "text",
-				text: `${serviceError.code}: ${serviceError.message}${details}`,
+				text: `${failure.code}: ${failure.message}${details}`,
 			},
 		],
 		isError: true,

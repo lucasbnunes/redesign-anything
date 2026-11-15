@@ -21,6 +21,10 @@ packages/extension/release
 /dist
 /release
 
+# Verification skill run state and proof artifacts
+.agents/skills/verify-redesign-anything/evidence/
+.agents/skills/verify-redesign-anything/state.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

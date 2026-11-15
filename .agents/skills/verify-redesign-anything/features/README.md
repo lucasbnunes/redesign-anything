@@ -1,0 +1,50 @@
+# Redesign Anything verification map
+
+This directory is the maintained source for verifying the user-facing behavior of Redesign Anything. Read the index before driving the app, then use the matching feature file as the recipe.
+
+## Baseline preconditions
+
+- Build with `npm run build` from the repository root, then run `scripts/doctor.mjs` and require `"verdict": "ready to drive"`.
+- The leader MCP server runs with a disposable `--data-dir` (never `~/.redesign-anything/`), started via `scripts/server.mjs start`.
+- `scripts/server.mjs status` must show `bridgePortOwner` equal to the leader PID before any live-sync proof.
+- The fixture page is served at `http://127.0.0.1:43121/page.html` via `scripts/fixture-server.mjs start`.
+- Chrome runs via `scripts/drive-extension.mjs launch` with the unpacked extension from `packages/extension/dist` and a fresh profile.
+- Every rule created during verification targets the fixture origin only (`http://127.0.0.1:43121/`), because the user's own extension may be connected to the same leader.
+- Start the long-lived pieces as background tasks in your harness; foreground teardown may reap them.
+
+## Driving conventions
+
+- Rule operations go through `scripts/mcp-call.mjs` with `--args-file` payloads from `../payloads/`.
+- Page state is read through `scripts/drive-extension.mjs probe` (style tags, computed color of `[data-probe]`, the zero-FOUC cache) — never by trusting a tool's return value alone.
+- The disk store is the second read-only view of every rule claim: `rules.json`, `styles/`, and `history/` under the data dir.
+- Replace `<RULE_ID>` placeholders in payload files with the id returned by `upsert_rule`.
+- Wait 1–2 s after a rule operation before probing; sync is fast but not instantaneous, and after a leader restart the extension needs reloads to wake and reconnect.
+- Restore a clean state after mutations: delete verification rules, keep the proof artifacts.
+
+## Proof and skip reporting
+
+- Capture the user action and the resulting state, not only the final screen.
+- MCP proof includes the tool output (rule id, version, revisions) saved with `--out`, plus a disk read of `rules.json`.
+- Page proof includes a `probe` result and, for visual claims, a screenshot.
+- Record the feature ID and entry point used with every artifact under `../evidence/<runId>/`.
+- Report an unreachable path with the attempted command and the unmet precondition.
+- Do not report a skipped entry point as verified through a different path.
+
+## Feature entry contract
+
+Each feature file starts with an H1 title and one paragraph describing the user-visible behavior. It then uses exactly four H2 sections in this order.
+
+1. `Sub-features` lists short IDs with one line for each behavior.
+2. `How to get to it (user POV)` lists every user entry point.
+3. `Driving it with verify-redesign-anything` starts with `Preconditions:` and uses labeled bullets that pair each user action with an exact command and observable result.
+4. `Gotchas` lists traps that can waste or invalidate a verification run.
+
+Keep implementation details out of the map. Name only user paths, stable handles, required state, commands, and observable proof.
+
+## Features
+
+- [MCP rule management](./mcp-rule-management.md) — the seven rule tools, disk persistence, revisions, and validation errors.
+- [CSS rule injection](./css-rule-injection.md) — the extension applying matching rules to pages, cascade, zero-FOUC cache, and offline injection.
+- [Live sync and hot reload](./live-sync-hot-reload.md) — server-driven changes reaching open pages without reloads, plus external `.css` edits.
+- [Leader follower failover](./leader-follower-failover.md) — multi-process MCP sessions, forwarding, and leader takeover.
+- [Extension popup and side panel](./extension-popup-sidepanel.md) — the toolbar popup and side panel UI (currently unimplemented scaffold; not verifiable yet).

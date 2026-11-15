@@ -1,0 +1,5 @@
+{
+	"id": "<RULE_ID>",
+	"patches": [{ "search": "color: #ff0000", "replacement": "color: #0044ff" }],
+	"summary": "verification: recolor heading"
+}

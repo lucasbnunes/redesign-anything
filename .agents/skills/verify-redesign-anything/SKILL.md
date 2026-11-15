@@ -1,0 +1,90 @@
+---
+name: verify-redesign-anything
+description: Launch and verify Redesign Anything end to end — the Chrome MV3 extension and its MCP rule server. Use whenever a task needs to prove this repo's real behavior (rule creation, CSS injection into pages, live sync, failover, persistence) in a running app, or when asked to smoke test / verify the extension or MCP server.
+---
+
+# Verify Redesign Anything
+
+## The app and its surfaces
+
+Redesign Anything is a Chrome Manifest V3 extension plus an MCP server. The user asks an MCP-capable agent to redesign a web page; the agent creates/updates CSS rules through the MCP server's seven rule tools (`list_rules`, `get_rule`, `upsert_rule`, `patch_rule_css`, `toggle_rule`, `delete_rule`, `revert_rule`); the server persists rules to disk and broadcasts them; the extension applies matching rules to pages, including offline.
+
+- **Primary user surface**: the extension injecting `<style data-redesign-id>` tags into matching pages. The popup and side panel are still CRXJS scaffold placeholders (Slices 4–5 not built) — there is no UI to verify yet.
+- **Companion surface**: the MCP server CLI (`node packages/mcp-server/dist/index.js --data-dir <dir>`), stdio MCP transport.
+- The extension hardwires `ws://127.0.0.1:43120/ws`; the bridge binds `127.0.0.1:43120` (HTTP `/rpc`, WS `/ws` and `/follower`). No port flag exists.
+
+## Launch
+
+Run everything from the repository root. Long-lived pieces must outlive the shell command that starts them, so start each one as a **background task in your harness** (each helper returns once its piece is ready; the spawned process stays alive).
+
+```powershell
+npm run build   # once per checkout; writes packages/extension/dist and packages/mcp-server/dist
+```
+
+1. **Doctor** (read-only): `node .agents/skills/verify-redesign-anything/scripts/doctor.mjs` — must print `"verdict": "ready to drive"`.
+2. **Leader MCP server** (background task): `node .agents/skills/verify-redesign-anything/scripts/server.mjs start` — ready when it prints `"role": "leader"`; it waits for the server's own `Redesign Anything MCP server storage:` line on stderr. The data dir defaults to `%TEMP%\redesign-verify-<runId>\data` (always disposable).
+3. **Fixture page server** (background task): `node .agents/skills/verify-redesign-anything/scripts/fixture-server.mjs start` — ready when it prints ok with `port: 43121`. Content scripts only match `http`/`https`, so never try `file://` pages.
+4. **Chrome with the extension** (background task): `node .agents/skills/verify-redesign-anything/scripts/drive-extension.mjs launch` — ready when it prints a `debugPort`; it waits for the DevTools endpoint. Headless Chromium with the unpacked extension from `packages/extension/dist` and a fresh profile.
+
+Ready means all four are true: doctor green, `server.mjs status` shows `bridgePortOwner` equal to the leader PID, the fixture URL answers, and `drive-extension.mjs targets` lists the extension's `service-worker-loader.js` target.
+
+**Chrome binary trap**: branded Google Chrome ignores `--load-extension` since v137 — the launch "succeeds" but no extension loads and probes find no style tags. The helper prefers Playwright's cached Chromium (`%LOCALAPPDATA%\ms-playwright\chromium-*\chrome-win*\chrome.exe`); override with `REDESIGN_VERIFY_CHROME`. If only branded Chrome exists, extension verification is impossible — report it, do not fake it.
+
+**Teardown** is `drive-extension.mjs stop`, `fixture-server.mjs stop`, `server.mjs stop`, then delete `%TEMP%\redesign-verify-<runId>`. See Cleanup below.
+
+## Doctor
+
+Run first whenever anything looks off:
+
+```powershell
+node .agents/skills/verify-redesign-anything/scripts/doctor.mjs
+```
+
+It answers: are the builds present, who owns port 43120 (our leader / another Redesign Anything session / unknown), is the skill's recorded leader alive, is the fixture port free, and which Chrome binary would be used. Exit code 0 = worth driving.
+
+**Port 43120 is shared with the user's real usage.** If the port is owned by a process this skill did not start, the doctor blocks and names the PID and command line. Do not kill it and do not drive through it: that leader owns its own data directory, so rule calls from this run would mutate the wrong store and hot-reload rules into the user's browser. Ask the user.
+
+**The user's own extension may connect to this run's leader.** Because 43120 is global, any browser running the real extension will sync its rules *into* the verification data dir and receive this run's rules. Never create rules targeting real sites — always target `http://127.0.0.1:43121/` — and always delete verification rules during cleanup.
+
+## Drive
+
+All helpers are dependency-free Node scripts in `scripts/`. `node <helper> --help`-style usage errors print the synopsis.
+
+- **MCP tool calls**: `scripts/mcp-call.mjs --data-dir <dir> [--args-file <json>] <tool>` — spawns the built server binary (follower when the leader owns the port, forwarding over `/rpc`; standalone leader otherwise), performs the MCP handshake, calls one tool, prints JSON, exits 0/1 by tool success. Put complex arguments in a JSON file and pass it with `--args-file` (shell quoting on Windows eats inline JSON; the file may carry a BOM, which is stripped). Ready-made payloads live in `payloads/`.
+- **Page checks**: `scripts/drive-extension.mjs open --url <url>` returns a `targetId`; `probe --target <id> [--out <file>]` reads the injected `<style data-redesign-id>` tags, the computed color of `[data-probe]`, and the zero-FOUC localStorage cache (`__redesign_anything_cache__`); `eval --target <id> --expression '<js>'` runs arbitrary page JS (or service-worker JS — service workers appear in `targets` output); `reload`, `screenshot --file`, `targets`, `stop`.
+- **Server lifecycle**: `scripts/server.mjs start|stop|status`. `status` is the liveness oracle: `bridgePortOwner` must equal `state.leader.pid` before any live-sync step.
+- **Fixture lifecycle**: `scripts/fixture-server.mjs start|stop|status`.
+
+Prefer stable handles: the fixture page's `data-probe` / `data-probe-para` attributes and `[data-redesign-id]` style tags over positions; rule ids returned by tool calls over names; the extension's SW URL fragment `service-worker-loader.js` over target indexes.
+
+## Evidence
+
+Write everything into `.agents/skills/verify-redesign-anything/evidence/<runId>/` (the run id is printed by `server.mjs start`; the helpers' `--out` flags write there directly).
+
+Proof standards:
+
+- Exercise the real user path — MCP tool call → disk write → broadcast → extension injection → computed style — not internal setters or test-only endpoints.
+- Capture both the action and the resulting state: keep the mcp-call output (rule id, version, revision count) *and* the probe/screenshot that shows the page change.
+- Verify side effects on disk alongside visible state: `rules.json`, `styles/<hex-encoded-id>.css`, and `history/<hex-encoded-id>/<version>.css` under the data dir are a second, read-only view of every rule claim.
+- Re-read with a second command (e.g. `get_rule` after `upsert_rule`, probe after reload) before declaring success.
+- Artifacts survive cleanup. After teardown, list `evidence/<runId>/` to confirm.
+
+## Cleanup
+
+```powershell
+node .agents/skills/verify-redesign-anything/scripts/drive-extension.mjs stop
+node .agents/skills/verify-redesign-anything/scripts/fixture-server.mjs stop
+node .agents/skills/verify-redesign-anything/scripts/server.mjs stop
+Remove-Item -Recurse -Force $env:TEMP\redesign-verify-<runId>
+```
+
+Each stop kills only the PID this skill recorded in `state.json` — never kill by process name, and never kill an unknown port-43120 owner (see Doctor). Chrome's profile directory is removed with the browser. Evidence files under `evidence/` are never touched by cleanup. If a run fails midway, still run all three stop commands so broken attempts do not strand processes or ports.
+
+## Gotchas
+
+- **Run helpers as background tasks.** Foreground command teardown may reap their spawned processes silently (observed with the leader, fixture server, and Chrome). A background task that exits after printing "ready" leaves its detached child alive.
+- **Confirm the leader before live-sync steps.** If the leader died, `mcp-call.mjs` silently becomes a one-shot leader: the call still commits to disk, but nothing broadcasts, and the child dies on exit. `server.mjs status` must show a live `bridgePortOwner` before you claim hot-reload proof.
+- **After a leader restart, the extension needs time to reconnect.** Give it a reload and a few seconds; the reconnect alarm retries every minute. A probe right after restart can legitimately show stale styles.
+- `patch_rule_css` uses `replacement` in each patch, not `replace` (PLAN.md still says `replace`).
+- Chrome loads the extension only from `packages/extension/dist`; run `npm run build` after any source change or you verify stale code.
+- PowerShell mangles inline JSON — always use `--args-file` files for tool arguments.

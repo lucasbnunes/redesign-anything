@@ -154,9 +154,7 @@ describe("DOM serialization", () => {
 			"<div id='container' hidden><div id='inner'><span>shielded</span></div></div>" +
 			"<div id='display-container' style='display: none'><div id='display-inner'>gone</div></div>";
 
-		expect(
-			serializeDomTree({ document, selector: "#inner" }).root,
-		).toBeNull();
+		expect(serializeDomTree({ document, selector: "#inner" }).root).toBeNull();
 		expect(
 			serializeDomTree({ document, selector: "#display-inner" }).root,
 		).toBeNull();

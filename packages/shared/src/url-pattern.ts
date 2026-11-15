@@ -33,8 +33,7 @@ function nativeConstructor(): UrlPatternConstructor | undefined {
 let polyfillConstructor: UrlPatternConstructor | undefined;
 
 if (!nativeConstructor()) {
-	polyfillConstructor =
-		URLPatternPolyfill as unknown as UrlPatternConstructor;
+	polyfillConstructor = URLPatternPolyfill as unknown as UrlPatternConstructor;
 }
 
 /**

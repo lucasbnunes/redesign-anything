@@ -15,6 +15,16 @@ export default defineConfig({
 			},
 			{
 				test: {
+					name: "mcp-server",
+					environment: "node",
+					include: [
+						"packages/mcp-server/src/**/*.test.ts",
+						"packages/mcp-server/test/**/*.test.ts",
+					],
+				},
+			},
+			{
+				test: {
 					name: "extension",
 					environment: "happy-dom",
 					include: [

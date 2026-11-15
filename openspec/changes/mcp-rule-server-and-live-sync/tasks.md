@@ -2,8 +2,8 @@
 
 ## 1. Workspace and test infrastructure
 
-- [ ] 1.1 Add `@redesign-anything/shared`, MCP SDK, `ws`, `chokidar`, and required type dependencies plus server CLI/package entries to the workspace manifests; run `npm install` and verify the lockfile and workspace dependency tree update successfully.
-- [ ] 1.2 Add the Node `mcp-server` Vitest project and package test script; create and run a trivial discovery smoke test with `npm test --workspace @redesign-anything/mcp-server`, then remove the smoke test after discovery is confirmed.
+- [x] 1.1 Add `@redesign-anything/shared`, MCP SDK, `ws`, `chokidar`, and required type dependencies plus server CLI/package entries to the workspace manifests; run `npm install` and verify the lockfile and workspace dependency tree update successfully.
+- [x] 1.2 Add the Node `mcp-server` Vitest project and package test script; create and run a trivial discovery smoke test with `npm test --workspace @redesign-anything/mcp-server`, then remove the smoke test after discovery is confirmed.
 
 ## 2. Shared rule operations and protocols
 

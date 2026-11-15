@@ -4,13 +4,28 @@
 	"private": true,
 	"type": "module",
 	"description": "Model Context Protocol server for Redesign Anything.",
+	"bin": {
+		"redesign-anything-mcp": "./dist/index.js"
+	},
+	"files": [
+		"dist"
+	],
 	"scripts": {
 		"build": "tsc -b",
 		"check": "biome check --write .",
-		"typecheck": "tsc -b"
+		"typecheck": "tsc -b",
+		"test": "vitest run --root ../.. --config vitest.config.ts --project mcp-server --passWithNoTests"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"@redesign-anything/shared": "*",
+		"chokidar": "^4.0.3",
+		"ws": "^8.23.0",
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@types/node": "^25.5.0"
+		"@types/node": "^25.5.0",
+		"@types/ws": "^8.18.2"
 	},
 	"exports": {
 		".": {

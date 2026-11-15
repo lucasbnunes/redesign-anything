@@ -15,10 +15,10 @@
 
 ## 3. Extension background browser operations
 
-- [ ] 3.1 Add an injected-Chrome target resolver and `list_tabs` implementation with explicit IDs or active-tab selection in the last-focused normal window; verify tests cover HTTP(S) eligibility, restricted-tab metadata, enabled non-deleted `matchedRuleIds`, missing tabs, and no implicit fallback to an unrelated tab.
-- [ ] 3.2 Add background browser-request dispatch, validated browser responses, bounded content messaging, and structured errors; verify background integration tests route all four request types to the correct tab and preserve unknown-request, disconnected-listener, late-response, and malformed-payload failure behavior.
-- [ ] 3.3 Implement the screenshot service's single serialized queue, 550 ms visible-capture spacing based on actual capture starts, temporary activation and 50 ms settle delay, PNG data-url conversion, and calls to the content capture controller; verify fake-clock tests cover concurrent targets, activation order, pre-capture failures, and image output.
-- [ ] 3.4 Wrap each capture job in scoped restoration of content state and prior active-tab state, including capture, timeout, target-loss, and original-tab-loss paths; verify failure-injection tests prove no stored rule or origin pause changes and no redesign or widget override survives completion.
+- [x] 3.1 Add an injected-Chrome target resolver and `list_tabs` implementation with explicit IDs or active-tab selection in the last-focused normal window; verify tests cover HTTP(S) eligibility, restricted-tab metadata, enabled non-deleted `matchedRuleIds`, missing tabs, and no implicit fallback to an unrelated tab.
+- [x] 3.2 Add background browser-request dispatch, validated browser responses, bounded content messaging, and structured errors; verify background integration tests route all four request types to the correct tab and preserve unknown-request, disconnected-listener, late-response, and malformed-payload failure behavior.
+- [x] 3.3 Implement the screenshot service's single serialized queue, 550 ms visible-capture spacing based on actual capture starts, temporary activation and 50 ms settle delay, PNG data-url conversion, and calls to the content capture controller; verify fake-clock tests cover concurrent targets, activation order, pre-capture failures, and image output.
+- [x] 3.4 Wrap each capture job in scoped restoration of content state and prior active-tab state, including capture, timeout, target-loss, and original-tab-loss paths; verify failure-injection tests prove no stored rule or origin pause changes and no redesign or widget override survives completion.
 
 ## 4. MCP tools and leader/follower browser routing
 

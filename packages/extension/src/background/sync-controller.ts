@@ -8,6 +8,7 @@
  * structural so unit tests use in-memory Chrome and WebSocket fakes.
  */
 import {
+	type BrowserRequestMessage,
 	canonicalRuleEncoding,
 	compareRules,
 	createRuleSummary,
@@ -18,6 +19,8 @@ import {
 	type StyleRule,
 	WebSocketMessageSchema,
 } from "@redesign-anything/shared";
+import type { BrowserRequestHandler } from "./browser-dispatch";
+import { BROWSER_ERROR_CODES } from "./browser-errors";
 import { ReconnectScheduler } from "./reconnect";
 import { SocketClient } from "./socket";
 import {
@@ -53,6 +56,8 @@ export interface SyncControllerOptions {
 	url?: string;
 	clock?: Clock;
 	keepAliveIntervalMs?: number;
+	/** Answers leader browser requests; omitted leaves browser calls unsupported. */
+	browser?: BrowserRequestHandler;
 }
 
 function compareIds(a: StyleRule, b: StyleRule): number {
@@ -72,6 +77,7 @@ export class SyncController {
 	readonly #scheduler: ReconnectScheduler;
 	readonly #clock: Clock;
 	readonly #keepAliveIntervalMs: number;
+	readonly #browser: BrowserRequestHandler | undefined;
 
 	/** The last confirmed contents of the rules key. */
 	#replica = new Map<string, StyleRule>();
@@ -94,6 +100,7 @@ export class SyncController {
 		this.#clock = options.clock ?? systemClock;
 		this.#keepAliveIntervalMs =
 			options.keepAliveIntervalMs ?? KEEPALIVE_INTERVAL_MS;
+		this.#browser = options.browser;
 		this.#storage = new RulesStorageAdapter(options.chrome);
 		this.#scheduler = new ReconnectScheduler({
 			clock: this.#clock,
@@ -334,6 +341,9 @@ export class SyncController {
 					`Peer protocol error ${message.code}: ${message.message}`,
 				);
 				return;
+			case "browser-request":
+				void this.#handleBrowserRequest(message);
+				return;
 			default:
 				this.#rejectMessage(
 					`Unexpected message type from leader: ${message.type}`,
@@ -349,6 +359,50 @@ export class SyncController {
 			code: "invalid-message",
 			message: reason,
 		});
+	}
+
+	/**
+	 * Answer one leader browser request.
+	 *
+	 * The dispatcher owns validation, tab routing, and bounded waits. A null
+	 * response means the request ID was not recoverable, so the socket layer
+	 * reports a protocol error instead of fabricating a correlation.
+	 */
+	async #handleBrowserRequest(message: BrowserRequestMessage): Promise<void> {
+		let response: ExtensionMessage | null;
+		if (this.#browser === undefined) {
+			response = {
+				protocolVersion: PROTOCOL_VERSION,
+				type: "browser-response",
+				requestId: message.requestId,
+				ok: false,
+				error: {
+					code: BROWSER_ERROR_CODES.unsupportedOperation,
+					message: "Browser operations are not enabled in this build",
+				},
+			};
+		} else {
+			try {
+				response = await this.#browser.handle(message);
+			} catch {
+				response = {
+					protocolVersion: PROTOCOL_VERSION,
+					type: "browser-response",
+					requestId: message.requestId,
+					ok: false,
+					error: {
+						code: BROWSER_ERROR_CODES.internalError,
+						message: "The browser request failed",
+					},
+				};
+			}
+		}
+
+		if (response === null) {
+			this.#rejectMessage("Browser request could not be correlated");
+			return;
+		}
+		this.#send(response);
 	}
 
 	async #handleRuleSummaries(summaries: RuleSummary[]): Promise<void> {

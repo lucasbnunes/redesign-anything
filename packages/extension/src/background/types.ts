@@ -62,6 +62,68 @@ export interface TabsApiLike {
 	onUpdated?: ListenerEventLike<[tabId: number, changeInfo: unknown]>;
 }
 
+/**
+ * One tab as Chrome reports it.
+ *
+ * Every field is optional because a restricted or discarded tab may omit
+ * metadata, and because Chrome's structural shape is wider than this worker
+ * needs.
+ */
+export interface ChromeTabLike {
+	id?: number;
+	windowId?: number;
+	url?: string;
+	title?: string;
+	active?: boolean;
+}
+
+/**
+ * The `chrome.tabs.query` filter subset the resolver and service use.
+ *
+ * `lastFocusedWindow` and `windowType` keep implicit resolution on a standard
+ * browser window; `windowId` selects the window that owns one tab.
+ */
+export interface TabsQueryInfoLike {
+	active?: boolean;
+	lastFocusedWindow?: boolean;
+	windowId?: number;
+	windowType?: "normal" | "popup" | "panel" | "app" | "devtools";
+}
+
+/** The activation fields `chrome.tabs.update` accepts. */
+export interface TabUpdatePropertiesLike {
+	active?: boolean;
+}
+
+/**
+ * The `chrome.tabs` operations browser requests need.
+ *
+ * Keeping Chrome namespace access behind this structure is what lets target
+ * and failure behavior be unit-tested without a real browser.
+ */
+export interface BrowserTabsApiLike {
+	query(queryInfo: TabsQueryInfoLike): Promise<ChromeTabLike[]>;
+	get(tabId: number): Promise<ChromeTabLike>;
+	update(
+		tabId: number,
+		properties: TabUpdatePropertiesLike,
+	): Promise<ChromeTabLike>;
+	sendMessage(tabId: number, message: unknown): Promise<unknown>;
+	captureVisibleTab(
+		windowId?: number,
+		options?: { format?: "png" | "jpeg"; quality?: number },
+	): Promise<string>;
+}
+
+/** A resolved browser operation target. */
+export interface ResolvedBrowserTarget {
+	tabId: number;
+	windowId: number;
+	url: string;
+	title: string;
+	active: boolean;
+}
+
 /** The `chrome.webNavigation` surface used for wake triggers. */
 export interface WebNavigationApiLike {
 	onCommitted?: ListenerEventLike<[details: unknown]>;

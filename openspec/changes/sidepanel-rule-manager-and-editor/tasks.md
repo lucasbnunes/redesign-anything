@@ -40,8 +40,8 @@
 
 ## 8. End-to-end integration
 
-- [ ] 8.1 Add `sidepanel/test/sidepanel-integration.test.ts` modeled on the popup integration harness (real SyncController + UserControlController + dispatcher + client + two happy-dom content windows, fake WebSocket leader, injectable fake RPC transport): verify create/edit/toggle/delete hot-reload the right pages and upload winners to the leader, preview overlays apply without version bumps and never reach cache or leader, Save produces the server-compatible revision shape, offline edits converge on reconnect handshake, and connected revert forwards to `/rpc` then refreshes pages via the broadcast while offline revert is refused.
-- [ ] 8.2 Run `npm run check`, `npm run typecheck`, `npm test`, and `npm run build` from the repository root; verify all shared, mcp-server, and extension projects pass with no Slice 1–4 regressions and the release build contains the new sidepanel entry plus unchanged document-start injection.
+- [x] 8.1 Add `sidepanel/test/sidepanel-integration.test.ts` modeled on the popup integration harness (real SyncController + UserControlController + dispatcher + client + two happy-dom content windows, fake WebSocket leader, injectable fake RPC transport): verify create/edit/toggle/delete hot-reload the right pages and upload winners to the leader, preview overlays apply without version bumps and never reach cache or leader, Save produces the server-compatible revision shape, offline edits converge on reconnect handshake, and connected revert forwards to `/rpc` then refreshes pages via the broadcast while offline revert is refused.
+- [x] 8.2 Run `npm run check`, `npm run typecheck`, `npm test`, and `npm run build` from the repository root; verify all shared, mcp-server, and extension projects pass with no Slice 1–4 regressions and the release build contains the new sidepanel entry plus unchanged document-start injection.
 
 ## 9. Verification skill update
 

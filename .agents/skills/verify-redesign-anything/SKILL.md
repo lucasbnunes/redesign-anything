@@ -63,7 +63,7 @@ All helpers are dependency-free Node scripts in `scripts/`. `node <helper> --hel
 
 Prefer stable handles: the fixture page's `data-probe` / `data-probe-para` attributes and `[data-redesign-id]` style tags over positions; rule ids returned by tool calls over names; numeric Chrome tab ids from `list_tabs` over CDP target indexes, but always map them with `tabs` before driving a specific page.
 
-`drive-extension.mjs screenshot` captures through CDP directly. It does not prove the MCP `capture_screenshot` tool: no quota gate, no temporary activation, no redesign suppression. Use it only as an independent page reference next to MCP images.
+`drive-extension.mjs screenshot` captures through CDP directly. It does not prove the MCP `capture_screenshot` tool: no quota gate, no temporary activation, no redesign suppression. Use it only as an independent page reference next to MCP images. It needs the target in front like any CDP screenshot and does not bring it there itself: run `activate --tab <chromeTabId>` first.
 
 ## Evidence
 

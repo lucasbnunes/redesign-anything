@@ -63,6 +63,11 @@ export {
 } from "./css-patch.js";
 export type { UrlMatchable } from "./matcher.js";
 export { globToRegExpSource, matchesUrl } from "./matcher.js";
+export type { CssPreviewEntry, CssPreviewsRecord } from "./previews.js";
+export {
+	CssPreviewEntrySchema,
+	CssPreviewsRecordSchema,
+} from "./previews.js";
 export type { CascadeRule, RuleActivity } from "./priority.js";
 export {
 	compareCascadeOrder,
@@ -70,6 +75,14 @@ export {
 	patternTier,
 	selectActiveRules,
 } from "./priority.js";
+export type { CssRevisionOptions } from "./revisions.js";
+export {
+	appendRuleRevision,
+	createRuleRevision,
+	nextRuleTimestamp,
+	trimRuleRevisions,
+	withCssRevision,
+} from "./revisions.js";
 export type {
 	BrowserErrorResponseMessage,
 	BrowserRequestMessage,

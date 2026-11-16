@@ -2,8 +2,8 @@
 
 ## 1. Shared foundations
 
-- [ ] 1.1 Move the pure revision helpers (`createRuleRevision`, `appendRuleRevision`, `trimRuleRevisions`, `withCssRevision`, `nextRuleTimestamp`) from `packages/mcp-server/src/revisions.ts` into `packages/shared` with a stable export, re-export them from the server module so existing imports keep working; verify all existing shared and mcp-server tests pass unchanged and new shared unit tests cover append/trim/monotonic-timestamp behavior.
-- [ ] 1.2 Add the ephemeral preview schemas to `packages/shared` (`CssPreviewEntrySchema` = `{ css, baseVersion }` with positive-integer version, plus a bounded `ruleId → entry` record schema for the `cssPreviews` storage key); verify unit tests accept valid entries and reject malformed ones (bad version, non-string CSS, corrupt record).
+- [x] 1.1 Move the pure revision helpers (`createRuleRevision`, `appendRuleRevision`, `trimRuleRevisions`, `withCssRevision`, `nextRuleTimestamp`) from `packages/mcp-server/src/revisions.ts` into `packages/shared` with a stable export, re-export them from the server module so existing imports keep working; verify all existing shared and mcp-server tests pass unchanged and new shared unit tests cover append/trim/monotonic-timestamp behavior.
+- [x] 1.2 Add the ephemeral preview schemas to `packages/shared` (`CssPreviewEntrySchema` = `{ css, baseVersion }` with positive-integer version, plus a bounded `ruleId → entry` record schema for the `cssPreviews` storage key); verify unit tests accept valid entries and reject malformed ones (bad version, non-string CSS, corrupt record).
 
 ## 2. User-control rule mutations
 

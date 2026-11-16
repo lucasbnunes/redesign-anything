@@ -36,7 +36,7 @@
 
 ## 7. Revision history and rollback UI
 
-- [ ] 7.1 Implement the revision dropdown (stored metadata, newest first, ≤20, empty state) plus Undo (revert without version) and per-revision revert through the `revert_rule` operation, enabled only while the connection status is connected, with an explicit offline message and bounded error display; verify App tests cover metadata rendering, offline disabled state with message, actions enabling when polled status turns connected, revert/Undo bridge payloads, and leader-error surfacing without local state change.
+- [x] 7.1 Implement the revision dropdown (stored metadata, newest first, ≤20, empty state) plus Undo (revert without version) and per-revision revert through the `revert_rule` operation, enabled only while the connection status is connected, with an explicit offline message and bounded error display; verify App tests cover metadata rendering, offline disabled state with message, actions enabling when polled status turns connected, revert/Undo bridge payloads, and leader-error surfacing without local state change.
 
 ## 8. End-to-end integration
 

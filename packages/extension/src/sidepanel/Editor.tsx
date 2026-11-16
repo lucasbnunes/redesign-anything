@@ -2,16 +2,20 @@
  * Rule create and edit form.
  *
  * The form owns no state of its own: the draft, the validation messages, the
- * external-change notice, and the in-flight flag all arrive from {@link App},
- * which also performs the commit. Every control is labelled so the interface
- * is usable with a screen reader and with structural tests.
+ * external-change notice, the revision selection, and the in-flight flags all
+ * arrive from {@link App}, which also performs the commit, the revert, and the
+ * undo. Every control is labelled so the interface is usable with a screen
+ * reader and with structural tests.
  *
- * A revision-history control belongs here in the follow-up slice; this form
- * deliberately leaves that region out.
+ * The revision region renders stored metadata only. It stays readable while
+ * offline; the rollback actions are disabled until the polled connection
+ * status reports an open leader socket, because historical CSS exists only on
+ * the server.
  */
 import { Button } from "@heroui/react/button";
 import { Switch } from "@heroui/react/switch";
-import type { PatternType } from "@redesign-anything/shared";
+import type { PatternType, RuleRevision } from "@redesign-anything/shared";
+import { MAX_RULE_REVISIONS } from "@redesign-anything/shared";
 import type { RuleDraft } from "./lib/rule-form";
 import { RULE_PATTERN_TYPES } from "./lib/rule-form";
 
@@ -42,6 +46,88 @@ export const DISCARD_RULE_LABEL = "Discard changes";
 /** The accessible name of the validation summary. */
 export const RULE_FORM_ERRORS_LABEL = "Rule form errors";
 
+/** The accessible name of the revision-history region. */
+export const REVISION_HISTORY_LABEL = "Revision history";
+
+/** The accessible name of the revision dropdown. */
+export const REVISION_SELECT_LABEL = "Revision to restore";
+
+/** The accessible name of the per-revision revert action. */
+export const REVERT_REVISION_LABEL = "Restore selected revision";
+
+/** The accessible name of the version-less revert action. */
+export const UNDO_REVISION_LABEL = "Undo last CSS change";
+
+/** The text of the empty revision history. */
+export const REVISION_EMPTY_LABEL = "This rule has no stored revisions yet.";
+
+/** The explicit explanation shown whenever rollback is unavailable. */
+export const REVISION_OFFLINE_MESSAGE =
+	"Rollback requires the server. Revert and Undo stay unavailable until the MCP server is connected.";
+
+/** The option label of an empty revision selection. */
+const NO_REVISION_LABEL = "Select a revision";
+
+const MONTH_LABELS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec",
+] as const;
+
+/**
+ * Render one revision timestamp as a fixed UTC label.
+ *
+ * A fixed format keeps the same text in every browser locale, which keeps the
+ * history deterministic for tests and for users who compare two panels.
+ */
+export function formatRevisionTimestamp(createdAt: number): string {
+	const date = new Date(createdAt);
+	if (Number.isNaN(date.getTime())) {
+		return String(createdAt);
+	}
+	const pad = (value: number): string => String(value).padStart(2, "0");
+	const month = MONTH_LABELS[date.getUTCMonth()] ?? "";
+	return `${pad(date.getUTCDate())} ${month} ${date.getUTCFullYear()}, ${pad(
+		date.getUTCHours(),
+	)}:${pad(date.getUTCMinutes())} UTC`;
+}
+
+/** One revision option: version, timestamp, and the optional summary. */
+export function revisionOptionLabel(revision: RuleRevision): string {
+	const parts = [
+		`Version ${revision.version}`,
+		formatRevisionTimestamp(revision.createdAt),
+	];
+	const summary = revision.summary?.trim() ?? "";
+	if (summary !== "") {
+		parts.push(summary);
+	}
+	return parts.join(" · ");
+}
+
+/**
+ * Select the visible revision history: newest first and bounded.
+ *
+ * Storage already caps the list, but the sort and the bound are repeated here
+ * so an out-of-order or oversized record can never widen the render.
+ */
+export function revisionHistory(
+	revisions: readonly RuleRevision[],
+): RuleRevision[] {
+	return [...revisions]
+		.sort((a, b) => b.version - a.version)
+		.slice(0, MAX_RULE_REVISIONS);
+}
+
 /** The human label of each pattern type. */
 const PATTERN_TYPE_LABELS: Record<PatternType, string> = {
 	urlpattern: "URLPattern",
@@ -67,10 +153,22 @@ export interface RuleEditorProps {
 	errors: readonly string[];
 	/** Set when storage changed the edited rule while the editor was open. */
 	externalNotice: string | null;
+	/** The stored revision metadata of the edited rule, unsorted. */
+	revisions: readonly RuleRevision[];
+	/** The version the user selected for a targeted revert, if any. */
+	revisionSelection: number | null;
+	/** The polled leader connection: rollback is connected-only. */
+	connected: boolean;
 	isSaving: boolean;
+	isReverting: boolean;
 	onDraftChange(draft: RuleDraft): void;
 	onSave(): void;
 	onDiscard(): void;
+	onSelectRevision(version: number | null): void;
+	/** Revert to one stored revision version. */
+	onRevert(version: number): void;
+	/** Revert without a version; the leader picks the preceding snapshot. */
+	onUndo(): void;
 }
 
 const FIELD_CLASS =
@@ -82,14 +180,23 @@ export default function RuleEditor({
 	session,
 	errors,
 	externalNotice,
+	revisions,
+	revisionSelection,
+	connected,
 	isSaving,
+	isReverting,
 	onDraftChange,
 	onSave,
 	onDiscard,
+	onSelectRevision,
+	onRevert,
+	onUndo,
 }: RuleEditorProps) {
 	const { draft } = session;
 	const heading = session.ruleId === null ? "New rule" : "Edit rule";
-	const disabled = isSaving;
+	const disabled = isSaving || isReverting;
+	const history = revisionHistory(revisions);
+	const rollbackDisabled = disabled || !connected;
 
 	const update = (patch: Partial<RuleDraft>): void => {
 		onDraftChange({ ...draft, ...patch });
@@ -257,6 +364,88 @@ export default function RuleEditor({
 					Discard
 				</Button>
 			</div>
+
+			{session.ruleId === null ? null : (
+				<section
+					aria-label={REVISION_HISTORY_LABEL}
+					className="flex flex-col gap-2 rounded-md border border-slate-200 p-3"
+				>
+					<h3 className="text-xs font-semibold text-slate-700">
+						{REVISION_HISTORY_LABEL}
+					</h3>
+
+					{history.length === 0 ? (
+						<p className="text-xs text-slate-500" role="status">
+							{REVISION_EMPTY_LABEL}
+						</p>
+					) : (
+						<>
+							<label
+								className={FIELD_LABEL_CLASS}
+								htmlFor="sidepanel-rule-revision"
+							>
+								{REVISION_SELECT_LABEL}
+							</label>
+							<select
+								id="sidepanel-rule-revision"
+								aria-label={REVISION_SELECT_LABEL}
+								className={FIELD_CLASS}
+								value={
+									revisionSelection === null ? "" : String(revisionSelection)
+								}
+								disabled={disabled}
+								onChange={(event) =>
+									onSelectRevision(
+										event.target.value === ""
+											? null
+											: Number(event.target.value),
+									)
+								}
+							>
+								<option value="">{NO_REVISION_LABEL}</option>
+								{history.map((revision) => (
+									<option key={revision.version} value={revision.version}>
+										{revisionOptionLabel(revision)}
+									</option>
+								))}
+							</select>
+							<Button
+								size="sm"
+								variant="secondary"
+								aria-label={REVERT_REVISION_LABEL}
+								isDisabled={rollbackDisabled || revisionSelection === null}
+								onPress={() => {
+									if (revisionSelection !== null) {
+										onRevert(revisionSelection);
+									}
+								}}
+							>
+								{isReverting ? "Restoring…" : "Restore revision"}
+							</Button>
+						</>
+					)}
+
+					<Button
+						size="sm"
+						variant="secondary"
+						aria-label={UNDO_REVISION_LABEL}
+						isDisabled={rollbackDisabled}
+						onPress={onUndo}
+					>
+						Undo
+					</Button>
+
+					{connected ? null : (
+						<p
+							role="status"
+							data-rollback-unavailable="true"
+							className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900"
+						>
+							{REVISION_OFFLINE_MESSAGE}
+						</p>
+					)}
+				</section>
+			)}
 		</section>
 	);
 }

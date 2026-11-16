@@ -410,6 +410,16 @@ export function deleteRuleResponse(rule: StyleRule): UserControlResponse {
 	};
 }
 
+/** A successful connected-only revert reply. */
+export function revertRuleResponse(ruleId: string): UserControlResponse {
+	return {
+		type: USER_CONTROL_RESPONSE_TYPE,
+		requestId: "test-request",
+		ok: true,
+		result: { operation: "revert_rule", ruleId },
+	};
+}
+
 /** A bounded bridge failure reply. */
 export function failureResponse(
 	code: string = USER_CONTROL_ERROR_CODES.bridgeUnavailable,

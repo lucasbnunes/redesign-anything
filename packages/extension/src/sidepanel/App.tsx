@@ -10,6 +10,9 @@
  * ephemeral `cssPreviews` key through a debounced {@link PreviewWriter}, which
  * never mutates a rule. Saving is the only path that calls `upsert_rule`, and
  * it removes the preview entry only after the committed record is confirmed.
+ * Revert and Undo only forward a `revert_rule` request while the polled
+ * connection is open; the restored rule arrives through the sync broadcast and
+ * a failed request changes nothing locally.
  */
 import { Button } from "@heroui/react/button";
 import { Chip } from "@heroui/react/chip";
@@ -135,7 +138,11 @@ export default function App({
 	const [editor, setEditor] = useState<RuleEditorSession | null>(null);
 	const [formErrors, setFormErrors] = useState<readonly string[]>([]);
 	const [externalNotice, setExternalNotice] = useState<string | null>(null);
+	const [revisionSelection, setRevisionSelection] = useState<number | null>(
+		null,
+	);
 	const [isSaving, setIsSaving] = useState(false);
+	const [isReverting, setIsReverting] = useState(false);
 	const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(
 		null,
 	);
@@ -143,6 +150,7 @@ export default function App({
 	const statusGeneration = useRef(0);
 	const alive = useRef(true);
 	const savingRef = useRef(false);
+	const revertingRef = useRef(false);
 	const snapshotRef = useRef(snapshot);
 	snapshotRef.current = snapshot;
 
@@ -239,6 +247,7 @@ export default function App({
 			previewWriter.cancel();
 			setFormErrors([]);
 			setExternalNotice(null);
+			setRevisionSelection(null);
 			setActionError(null);
 			setConfirmingDeleteId(null);
 			setEditor(
@@ -395,6 +404,7 @@ export default function App({
 			}
 
 			setExternalNotice(null);
+			setRevisionSelection(null);
 			if (session.ruleId === null) {
 				// A created rule needs no further editing here.
 				setEditor(null);
@@ -412,6 +422,65 @@ export default function App({
 			}
 		}
 	}, [bridge, controller, editor, previewWriter]);
+
+	/**
+	 * Revert the edited rule through the leader.
+	 *
+	 * Rollback is connected-only: historical CSS lives on the server, so an
+	 * offline press reports the requirement instead of queueing work. The
+	 * restored rule arrives through the normal synchronization broadcast; the
+	 * refresh that follows only reads whatever has already landed, and a failed
+	 * request changes no local state at all.
+	 */
+	const handleRevert = useCallback(
+		async (version?: number): Promise<void> => {
+			const session = editor;
+			if (session === null || session.ruleId === null) {
+				return;
+			}
+			if (revertingRef.current) {
+				return;
+			}
+			if (connected !== true) {
+				setActionError(
+					boundSidePanelMessage(
+						"Rollback requires the server. Connect to the MCP server and try again.",
+					),
+				);
+				return;
+			}
+
+			setActionError(null);
+			revertingRef.current = true;
+			setIsReverting(true);
+			try {
+				const response = await bridge.revertRule(
+					version === undefined
+						? { ruleId: session.ruleId }
+						: { ruleId: session.ruleId, version },
+				);
+				if (!isSuccessful(response)) {
+					setActionError(boundSidePanelMessage(response.error.message));
+					return;
+				}
+				if (response.result.operation !== "revert_rule") {
+					setActionError("The background returned an unexpected revert result");
+					return;
+				}
+
+				// The revision list moves on; a stale selection would target a
+				// version the user has already left behind.
+				setRevisionSelection(null);
+				await controller.refresh();
+			} finally {
+				revertingRef.current = false;
+				if (alive.current) {
+					setIsReverting(false);
+				}
+			}
+		},
+		[bridge, connected, controller, editor],
+	);
 
 	const handleDiscard = useCallback(async (): Promise<void> => {
 		const session = editor;
@@ -462,6 +531,10 @@ export default function App({
 		snapshot.status === "ready"
 			? snapshot.groups.reduce((total, group) => total + group.rules.length, 0)
 			: 0;
+	const editedRule =
+		editor !== null && editor.ruleId !== null && snapshot.status === "ready"
+			? snapshot.rules.find((rule) => rule.id === editor.ruleId)
+			: undefined;
 
 	return (
 		<main className="flex min-h-screen w-full flex-col gap-4 bg-white p-4 text-sm text-slate-900">
@@ -719,10 +792,17 @@ export default function App({
 						session={editor}
 						errors={formErrors}
 						externalNotice={externalNotice}
+						revisions={editedRule?.revisions ?? []}
+						revisionSelection={revisionSelection}
+						connected={connected === true}
 						isSaving={isSaving}
+						isReverting={isReverting}
 						onDraftChange={handleDraftChange}
 						onSave={() => void handleSave()}
 						onDiscard={() => void handleDiscard()}
+						onSelectRevision={setRevisionSelection}
+						onRevert={(version) => void handleRevert(version)}
+						onUndo={() => void handleRevert()}
 					/>
 					<p className="text-xs text-slate-500" role="status">
 						CSS changes preview on matching pages immediately. Nothing is stored

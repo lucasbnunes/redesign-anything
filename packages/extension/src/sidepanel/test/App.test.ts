@@ -26,6 +26,7 @@ import {
 	FakeUserControlBridge,
 	failureResponse,
 	makeRule,
+	revertRuleResponse,
 	setRuleEnabledResponse,
 	upsertRuleResponse,
 } from "./fakes";
@@ -226,6 +227,50 @@ function previewWrites(chrome: FakeSidePanelChrome): unknown[] {
 	return chrome.writes
 		.filter((write) => CSS_PREVIEWS_STORAGE_KEY in write)
 		.map((write) => write[CSS_PREVIEWS_STORAGE_KEY]);
+}
+
+function historyRegion(container: HTMLElement): HTMLElement | null {
+	return container.querySelector<HTMLElement>(
+		'[aria-label="Revision history"]',
+	);
+}
+
+function revisionOptions(container: HTMLElement): string[] {
+	return Array.from(
+		container.querySelectorAll(
+			'select[aria-label="Revision to restore"] option',
+		),
+	).map((element) => element.textContent ?? "");
+}
+
+/** A rule with three stored revisions, the newest carrying a summary. */
+function historyRule(): StyleRule {
+	return rule("Fixture rule", {
+		version: 3,
+		updatedAt: Date.UTC(2023, 10, 14, 12, 30),
+		revisions: [
+			{ version: 1, createdAt: Date.UTC(2023, 10, 14, 10, 0) },
+			{
+				version: 2,
+				createdAt: Date.UTC(2023, 10, 14, 11, 0),
+				summary: "Updated CSS",
+			},
+			{
+				version: 3,
+				createdAt: Date.UTC(2023, 10, 14, 12, 30),
+				summary: "Renamed pattern",
+			},
+		],
+	});
+}
+
+/** A bridge that reports an open leader socket and accepts reverts. */
+function connectedBridge(): FakeUserControlBridge {
+	const bridge = new FakeUserControlBridge();
+	bridge.statusHandler = async () => connectionStatusResponse(true);
+	bridge.revertHandler = async (params) =>
+		revertRuleResponse((params as { ruleId: string }).ruleId);
+	return bridge;
 }
 
 /** Commit one upsert into the fake storage, as the background would. */
@@ -938,5 +983,210 @@ describe("delete confirmation", () => {
 				(stored) => stored.deletedAt !== undefined,
 			),
 		).toBe(false);
+	});
+});
+
+describe("revision history and rollback", () => {
+	it("renders stored revision metadata newest first with its summaries", async () => {
+		const chrome = chromeWith([historyRule()]);
+
+		const { container } = await mount(chrome, connectedBridge());
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+
+		expect(revisionOptions(container)).toEqual([
+			"Select a revision",
+			"Version 3 · 14 Nov 2023, 12:30 UTC · Renamed pattern",
+			"Version 2 · 14 Nov 2023, 11:00 UTC · Updated CSS",
+			"Version 1 · 14 Nov 2023, 10:00 UTC",
+		]);
+		// The metadata is read from storage, not from the bridge.
+		expect(chrome.writes).toEqual([]);
+	});
+
+	it("shows an empty state for a rule without revisions", async () => {
+		const chrome = chromeWith([rule("Fixture rule", { revisions: [] })]);
+
+		const { container } = await mount(chrome, connectedBridge());
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+
+		expect(historyRegion(container)?.textContent).toContain(
+			"This rule has no stored revisions yet.",
+		);
+		expect(
+			container.querySelector('select[aria-label="Revision to restore"]'),
+		).toBeNull();
+		expect(queryButton(container, "Undo last CSS change")).not.toBeNull();
+	});
+
+	it("keeps history visible but disables rollback while offline", async () => {
+		const chrome = chromeWith([historyRule()]);
+		const bridge = new FakeUserControlBridge();
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			chooseOption(selectField(container, "Revision to restore"), "2");
+		});
+
+		expect(revisionOptions(container)).toHaveLength(4);
+		expect(button(container, "Restore selected revision").disabled).toBe(true);
+		expect(button(container, "Undo last CSS change").disabled).toBe(true);
+		expect(historyRegion(container)?.textContent).toContain(
+			"Rollback requires the server",
+		);
+
+		// A disabled control cannot reach the bridge.
+		await act(async () => {
+			button(container, "Undo last CSS change").click();
+		});
+		await flush();
+
+		expect(bridge.calls.reverts).toEqual([]);
+		expect(alertText(container)).toBe("");
+	});
+
+	it("enables rollback when the polled connection turns connected", async () => {
+		const chrome = chromeWith([historyRule()]);
+		const bridge = new FakeUserControlBridge();
+
+		const { container } = await mount(chrome, bridge, {
+			statusPollIntervalMs: 20,
+		});
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		expect(button(container, "Undo last CSS change").disabled).toBe(true);
+
+		bridge.statusHandler = async () => connectionStatusResponse(true);
+		await wait(80);
+
+		expect(button(container, "Undo last CSS change").disabled).toBe(false);
+		expect(button(container, "Restore selected revision").disabled).toBe(true);
+		expect(
+			container.querySelector('[data-rollback-unavailable="true"]'),
+		).toBeNull();
+
+		await act(async () => {
+			chooseOption(selectField(container, "Revision to restore"), "2");
+		});
+
+		expect(button(container, "Restore selected revision").disabled).toBe(false);
+		expect(bridge.calls.reverts).toEqual([]);
+	});
+
+	it("sends a selected version for a revert and no version for Undo", async () => {
+		const chrome = chromeWith([historyRule()]);
+		const bridge = connectedBridge();
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			chooseOption(selectField(container, "Revision to restore"), "2");
+		});
+		await act(async () => {
+			button(container, "Restore selected revision").click();
+		});
+		await flush();
+
+		expect(bridge.calls.reverts).toEqual([{ ruleId: "rule-a", version: 2 }]);
+		// The selection is spent, so a second press cannot target it again.
+		expect(selectField(container, "Revision to restore").value).toBe("");
+
+		await act(async () => {
+			button(container, "Undo last CSS change").click();
+		});
+		await flush();
+
+		expect(bridge.calls.reverts).toEqual([
+			{ ruleId: "rule-a", version: 2 },
+			{ ruleId: "rule-a" },
+		]);
+		expect(bridge.calls.upserts).toEqual([]);
+		expect(bridge.calls.deletes).toEqual([]);
+	});
+
+	it("surfaces a leader error without changing local state", async () => {
+		const chrome = chromeWith([historyRule()]);
+		const bridge = connectedBridge();
+		bridge.revertHandler = async () =>
+			failureResponse(
+				"revision_not_found",
+				"The rule has no CSS revision with that version",
+			);
+
+		const { container } = await mount(chrome, bridge);
+		const before = structuredClone(chrome.data[RULES_STORAGE_KEY]);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			button(container, "Undo last CSS change").click();
+		});
+		await flush();
+
+		expect(bridge.calls.reverts).toEqual([{ ruleId: "rule-a" }]);
+		expect(alertText(container)).toContain(
+			"The rule has no CSS revision with that version",
+		);
+		expect(chrome.data[RULES_STORAGE_KEY]).toEqual(before);
+		expect(chrome.writes).toEqual([]);
+		expect(container.textContent).toContain("Version 3");
+		expect(revisionOptions(container)).toHaveLength(4);
+		expect(button(container, "Undo last CSS change").disabled).toBe(false);
+	});
+
+	it("picks up a restored rule from storage after a successful revert", async () => {
+		const chrome = chromeWith([historyRule()]);
+		const bridge = connectedBridge();
+		bridge.revertHandler = async (params) => {
+			const ruleId = (params as { ruleId: string }).ruleId;
+			const restored = makeRule({
+				id: ruleId,
+				version: 4,
+				updatedAt: Date.UTC(2023, 10, 14, 13, 0),
+				css: "body { color: navy; }",
+				revisions: [
+					...(historyRule().revisions ?? []),
+					{
+						version: 4,
+						createdAt: Date.UTC(2023, 10, 14, 13, 0),
+						summary: "Reverted CSS",
+					},
+				],
+			});
+			chrome.setExternal({ [RULES_STORAGE_KEY]: [restored] });
+			return revertRuleResponse(ruleId);
+		};
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			button(container, "Undo last CSS change").click();
+		});
+		await flush();
+
+		// The restored rule arrives through storage, so the editor adopts it.
+		expect(container.textContent).toContain("Version 4");
+		expect(revisionOptions(container)[1]).toContain("Reverted CSS");
+		expect(
+			container.querySelector('[data-external-change="true"]'),
+		).not.toBeNull();
 	});
 });

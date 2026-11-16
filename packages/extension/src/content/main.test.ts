@@ -3,16 +3,23 @@ import { writeStyleCache } from "./cache";
 import { OWNED_STYLE_SELECTOR, REDESIGN_ID_ATTRIBUTE } from "./injector";
 
 // The content entry must never pull React or a UI module into its startup
-// path. Any import of these modules makes this test fail immediately.
+// path. Any static import of these modules makes this test fail immediately,
+// because the mocked module throws while the entry is evaluated. The floating
+// view may only be reached through a later dynamic import.
+const uiImports = vi.hoisted(() => ({ attempts: 0 }));
+
 vi.mock("react", () => {
+	uiImports.attempts += 1;
 	throw new Error("content startup must not import React");
 });
 vi.mock("react-dom/client", () => {
+	uiImports.attempts += 1;
 	throw new Error("content startup must not import React DOM");
 });
 
 const URL = window.location.href;
 const ORIGIN = window.location.origin;
+const HOST_SELECTOR = "[data-redesign-anything-floating-toggle]";
 
 function chromeMock(): void {
 	const storage = {
@@ -35,6 +42,7 @@ function chromeMock(): void {
 
 beforeEach(() => {
 	vi.resetModules();
+	uiImports.attempts = 0;
 	window.localStorage.clear();
 	document.documentElement.replaceChildren();
 	chromeMock();
@@ -75,8 +83,12 @@ describe("content main entry", () => {
 		expect(styles[0]?.getAttribute(REDESIGN_ID_ATTRIBUTE)).toBe("rule-cached");
 		expect(styles[0]?.textContent).toBe("body { color: teal; }");
 
-		// The removed demonstration mount must not return.
+		// The removed demonstration mount must not return. The eligible cached
+		// rule registers a body waiter, but no UI code is imported and no control
+		// is mounted before the document body exists.
 		expect(document.querySelector("#crxjs-app")).toBeNull();
 		expect(document.querySelector("[data-reactroot]")).toBeNull();
+		expect(document.querySelector(HOST_SELECTOR)).toBeNull();
+		expect(uiImports.attempts).toBe(0);
 	});
 });

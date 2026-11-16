@@ -8,6 +8,11 @@ import {
 	writeStyleCache,
 } from "./cache";
 import {
+	type FloatingControlLocation,
+	FloatingControls,
+	type FloatingControlsOptions,
+} from "./floating-controls";
+import {
 	type ReconciliationToken,
 	StyleInjector,
 	WidgetCaptureHooks,
@@ -17,6 +22,10 @@ import {
 	startContentMessageListener,
 } from "./messages";
 import { DocumentRootObserver } from "./root-observer";
+import type {
+	FloatingToggleBridge,
+	FloatingToggleModule,
+} from "./views/floating-toggle-contract";
 
 /** The extension-storage key that holds every stored rule. */
 export const RULES_STORAGE_KEY = "rules";
@@ -67,6 +76,10 @@ export interface ContentScriptOptions {
 	runtime?: ChromeRuntimeLike;
 	MutationObserver?: typeof MutationObserver;
 	eventTarget?: EventTarget;
+	/** Override the lazy floating-view loader in tests. */
+	loadFloatingView?: () => Promise<FloatingToggleModule>;
+	/** Override the runtime-bridge factory in tests. */
+	createFloatingControlBridge?: () => FloatingToggleBridge;
 }
 
 /** The running content-script controller. */
@@ -75,6 +88,8 @@ export interface ContentScriptHandle {
 	injector: StyleInjector;
 	/** The optional floating-widget capture boundary. */
 	widgetHooks: WidgetCaptureHooks;
+	/** The UI-free owner of the floating control's presence. */
+	floatingControls: FloatingControls;
 	/** Run an authoritative reconciliation from extension storage. */
 	reconcile(): Promise<void>;
 	/** Remove every listener and observer that startup registered. */
@@ -221,6 +236,43 @@ export function startContentScript(
 		initialLocation.href,
 	);
 
+	// Raw validated rules stay separate from the injector's paused/filtered
+	// list, so an origin pause never removes the control that offers Resume.
+	// The cache stores its active rules even while paused, so a paused cache
+	// still offers an immediate Resume control.
+	const cachedPaused = cached.cache?.paused ?? cachedSelection.paused;
+	let latestRules: readonly StyleRule[] =
+		cached.cache?.rules ?? cachedSelection.rules;
+	let latestPausedOrigins: readonly string[] = cachedPaused
+		? [initialLocation.origin]
+		: [];
+
+	const floatingControlsOptions: FloatingControlsOptions = {
+		document,
+		widgetHooks,
+	};
+	if (options.loadFloatingView !== undefined) {
+		floatingControlsOptions.loadView = options.loadFloatingView;
+	}
+	if (options.createFloatingControlBridge !== undefined) {
+		floatingControlsOptions.createBridge = options.createFloatingControlBridge;
+	}
+	const floatingControls = new FloatingControls(floatingControlsOptions);
+
+	/**
+	 * Feed the floating-control lifecycle from one resolved location.
+	 *
+	 * The lifecycle decides whether to mount, update, or unmount; startup only
+	 * supplies the latest authoritative inputs.
+	 */
+	const refreshFloatingControls = (location: FloatingControlLocation): void => {
+		floatingControls.update({
+			rules: latestRules,
+			pausedOrigins: latestPausedOrigins,
+			location,
+		});
+	};
+
 	/**
 	 * Read authoritative storage for one generation-protected request.
 	 *
@@ -258,6 +310,10 @@ export function startContentScript(
 			return;
 		}
 
+		latestRules = allRules;
+		latestPausedOrigins = pausedOrigins;
+		refreshFloatingControls(requestLocation);
+
 		// Cache refresh runs after convergence and never throws; a blocked or
 		// full origin storage cannot undo the authoritative DOM state.
 		writeStyleCache(
@@ -282,6 +338,10 @@ export function startContentScript(
 		const token = injector.beginReconciliation(requestLocation.href);
 		await reconcileFrom(token, requestLocation);
 	};
+
+	// Give the floating control the synchronous cache state immediately; the
+	// authoritative reconciliation below refreshes it when storage resolves.
+	refreshFloatingControls(initialLocation);
 
 	// 2. Start authoritative reconciliation immediately.
 	void reconcile();
@@ -335,6 +395,11 @@ export function startContentScript(
 				: selectCachedRules(cached.cache, requestLocation.href);
 
 		injector.commit(token, selection.rules, selection.paused);
+
+		// Route transitions re-evaluate the control synchronously against the
+		// latest raw rules, so a link to a matching URL shows it immediately
+		// and a link away removes it without waiting for storage.
+		refreshFloatingControls(requestLocation);
 		void reconcileFrom(token, requestLocation);
 	};
 
@@ -369,8 +434,10 @@ export function startContentScript(
 	return {
 		injector,
 		widgetHooks,
+		floatingControls,
 		reconcile,
 		dispose(): void {
+			floatingControls.dispose();
 			contentMessages?.dispose();
 			chromeStorage?.onChanged?.removeListener?.(onStorageChanged);
 			eventTarget.removeEventListener("popstate", onNavigation);

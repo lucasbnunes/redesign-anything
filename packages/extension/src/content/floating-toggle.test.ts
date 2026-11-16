@@ -1,0 +1,448 @@
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	failureResponse,
+	type RecordingBridge,
+	recordingBridge,
+	successResponse,
+} from "./test/floating-control-fakes";
+import {
+	DRAG_ACTIVATION_THRESHOLD_PX,
+	FLOATING_TOGGLE_ERROR_MESSAGE,
+	FLOATING_TOGGLE_Z_INDEX,
+	mountFloatingToggle,
+} from "./views/FloatingToggle";
+import {
+	FLOATING_TOGGLE_HOST_SELECTOR,
+	type FloatingToggleHandle,
+} from "./views/floating-toggle-contract";
+
+const ORIGIN = "https://example.test";
+
+function setActEnvironment(): void {
+	(
+		globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+	).IS_REACT_ACT_ENVIRONMENT = true;
+}
+
+setActEnvironment();
+
+function setViewport(width: number, height: number): void {
+	Object.defineProperty(window, "innerWidth", {
+		configurable: true,
+		value: width,
+	});
+	Object.defineProperty(window, "innerHeight", {
+		configurable: true,
+		value: height,
+	});
+}
+
+interface Mounted {
+	handle: FloatingToggleHandle;
+	shadow: ShadowRoot;
+	bridge: RecordingBridge;
+}
+
+let mounted: Mounted | null = null;
+
+async function mount(
+	options: { origin?: string; paused?: boolean; bridge?: RecordingBridge } = {},
+): Promise<Mounted> {
+	const bridge =
+		options.bridge ??
+		recordingBridge(async (origin, paused) => successResponse(origin, paused));
+	const origin = options.origin ?? ORIGIN;
+	let handle!: FloatingToggleHandle;
+
+	await act(async () => {
+		handle = mountFloatingToggle({
+			document,
+			origin,
+			paused: options.paused ?? false,
+			bridge: bridge.bridge,
+		});
+	});
+
+	const shadow = handle.host.shadowRoot;
+	if (shadow === null) {
+		throw new Error("expected an open shadow root");
+	}
+
+	mounted = { handle, shadow, bridge };
+	return mounted;
+}
+
+function surface(shadow: ShadowRoot): HTMLElement {
+	const element = shadow.querySelector<HTMLElement>(".surface");
+	if (element === null) {
+		throw new Error("expected the control surface");
+	}
+	return element;
+}
+
+function buttonByName(shadow: ShadowRoot, name: string): HTMLButtonElement {
+	const buttons = Array.from(shadow.querySelectorAll("button"));
+	const button = buttons.find(
+		(candidate) =>
+			candidate.getAttribute("aria-label") === name ||
+			candidate.textContent?.trim() === name,
+	);
+	if (button === undefined) {
+		throw new Error(`expected a button named ${name}`);
+	}
+	return button;
+}
+
+async function activate(element: HTMLElement): Promise<void> {
+	await act(async () => {
+		element.dispatchEvent(
+			new MouseEvent("click", { bubbles: true, cancelable: true }),
+		);
+		await Promise.resolve();
+		await Promise.resolve();
+	});
+}
+
+async function update(
+	handle: FloatingToggleHandle,
+	paused: boolean,
+): Promise<void> {
+	await act(async () => {
+		handle.update({ origin: ORIGIN, paused });
+	});
+}
+
+async function pointer(
+	shadow: ShadowRoot,
+	type: "pointerdown" | "pointermove" | "pointerup",
+	x: number,
+	y: number,
+): Promise<void> {
+	await act(async () => {
+		surface(shadow).dispatchEvent(
+			new MouseEvent(type, {
+				bubbles: true,
+				cancelable: true,
+				button: 0,
+				buttons: type === "pointerup" ? 0 : 1,
+				clientX: x,
+				clientY: y,
+			}),
+		);
+	});
+}
+
+async function drag(
+	shadow: ShadowRoot,
+	from: { x: number; y: number },
+	to: { x: number; y: number },
+): Promise<void> {
+	await pointer(shadow, "pointerdown", from.x, from.y);
+	await pointer(shadow, "pointermove", to.x, to.y);
+	await pointer(shadow, "pointerup", to.x, to.y);
+}
+
+function hostStyle(handle: FloatingToggleHandle, property: string): string {
+	return handle.host.style.getPropertyValue(property);
+}
+
+beforeEach(() => {
+	window.localStorage.clear();
+	document.head.replaceChildren();
+	document.body.replaceChildren();
+	setViewport(1000, 800);
+});
+
+afterEach(async () => {
+	const current = mounted;
+	mounted = null;
+	if (current !== null) {
+		await act(async () => {
+			current.handle.unmount();
+		});
+	}
+});
+
+describe("floating toggle isolation", () => {
+	it("renders in an open, isolated shadow root with a reset fixed host", async () => {
+		const { handle, shadow } = await mount();
+
+		expect(handle.host.shadowRoot).toBe(shadow);
+		expect(handle.host.parentElement).toBe(document.body);
+		expect(document.querySelector(FLOATING_TOGGLE_HOST_SELECTOR)).toBe(
+			handle.host,
+		);
+
+		// The stylesheet is inline text inside the shadow root only.
+		const style = shadow.querySelector("style");
+		expect(style?.textContent).toContain(":host");
+		expect(document.head.querySelector("style")).toBeNull();
+		expect(document.body.querySelector("style")).toBeNull();
+
+		// Interactive visuals stay scoped to the shadow tree.
+		expect(shadow.querySelector(".surface")).not.toBeNull();
+		expect(document.querySelector(".surface")).toBeNull();
+		expect(document.querySelector(".pill")).toBeNull();
+
+		// The host is reset inline at maximum stacking priority.
+		expect(hostStyle(handle, "all")).toBe("initial");
+		expect(hostStyle(handle, "position")).toBe("fixed");
+		expect(hostStyle(handle, "display")).toBe("block");
+		expect(hostStyle(handle, "z-index")).toBe(FLOATING_TOGGLE_Z_INDEX);
+		expect(handle.host.style.getPropertyPriority("z-index")).toBe("important");
+		expect(handle.host.style.getPropertyPriority("all")).toBe("important");
+		expect(handle.host.getAttribute("data-capture-hidden")).toBe("false");
+	});
+});
+
+describe("floating toggle pause action", () => {
+	it("sends the exact origin and shows a pending state without optimistically flipping", async () => {
+		const origin = "https://example.test:8443";
+		let resolveRequest!: (response: ReturnType<typeof successResponse>) => void;
+		const bridge = recordingBridge(
+			() =>
+				new Promise<ReturnType<typeof successResponse>>((resolve) => {
+					resolveRequest = resolve;
+				}),
+		);
+		const { shadow } = await mount({ origin, bridge });
+
+		const action = buttonByName(shadow, "Pause redesign");
+		await act(async () => {
+			action.dispatchEvent(
+				new MouseEvent("click", { bubbles: true, cancelable: true }),
+			);
+		});
+
+		expect(bridge.calls).toEqual([{ origin, paused: true }]);
+		expect(action.disabled).toBe(true);
+		expect(surface(shadow).getAttribute("data-pending")).toBe("true");
+		expect(surface(shadow).getAttribute("aria-busy")).toBe("true");
+		// The label still reflects the authoritative state.
+		expect(buttonByName(shadow, "Pause redesign")).toBe(action);
+
+		await act(async () => {
+			resolveRequest(successResponse(origin, true));
+			await Promise.resolve();
+		});
+
+		expect(action.disabled).toBe(false);
+		expect(buttonByName(shadow, "Pause redesign")).toBe(action);
+	});
+
+	it("follows the authoritative paused state fed by the lifecycle manager", async () => {
+		const { shadow, handle } = await mount({ paused: false });
+		const action = buttonByName(shadow, "Pause redesign");
+
+		await activate(action);
+		expect(buttonByName(shadow, "Pause redesign")).toBe(action);
+
+		await update(handle, true);
+		const resume = buttonByName(shadow, "Resume redesign");
+		expect(hostStyle(handle, "left")).not.toBe("");
+
+		await activate(resume);
+		expect(mounted?.bridge.calls).toEqual([
+			{ origin: ORIGIN, paused: true },
+			{ origin: ORIGIN, paused: false },
+		]);
+	});
+
+	it("shows a bounded error and leaves the ready state for a corrected refresh", async () => {
+		const bridge = recordingBridge(async () =>
+			failureResponse("STORAGE_WRITE_FAILED", "The write failed"),
+		);
+		const { shadow, handle } = await mount({ bridge });
+
+		await activate(buttonByName(shadow, "Pause redesign"));
+
+		const alert = shadow.querySelector('[role="alert"]');
+		expect(alert?.textContent).toBe(FLOATING_TOGGLE_ERROR_MESSAGE);
+		expect(buttonByName(shadow, "Pause redesign")).toBeDefined();
+		expect(bridge.calls).toEqual([{ origin: ORIGIN, paused: true }]);
+
+		// A corrected authoritative refresh clears the stale error.
+		await update(handle, true);
+		expect(shadow.querySelector('[role="alert"]')).toBeNull();
+		expect(buttonByName(shadow, "Resume redesign")).toBeDefined();
+	});
+});
+
+describe("floating toggle dragging", () => {
+	it("snaps to every nearest corner and never activates pause", async () => {
+		const { shadow, handle, bridge } = await mount();
+
+		expect(handle.host.getAttribute("data-corner")).toBe("bottom-right");
+		expect(hostStyle(handle, "left")).toBe("984px");
+		expect(hostStyle(handle, "top")).toBe("784px");
+
+		await drag(shadow, { x: 984, y: 784 }, { x: 20, y: 20 });
+		expect(handle.host.getAttribute("data-corner")).toBe("top-left");
+		expect(hostStyle(handle, "left")).toBe("16px");
+		expect(hostStyle(handle, "top")).toBe("16px");
+
+		await drag(shadow, { x: 16, y: 16 }, { x: 980, y: 780 });
+		expect(handle.host.getAttribute("data-corner")).toBe("bottom-right");
+		expect(hostStyle(handle, "left")).toBe("984px");
+		expect(hostStyle(handle, "top")).toBe("784px");
+
+		await drag(shadow, { x: 984, y: 784 }, { x: 20, y: 780 });
+		expect(handle.host.getAttribute("data-corner")).toBe("bottom-left");
+		expect(hostStyle(handle, "left")).toBe("16px");
+		expect(hostStyle(handle, "top")).toBe("784px");
+
+		await drag(shadow, { x: 16, y: 784 }, { x: 980, y: 20 });
+		expect(handle.host.getAttribute("data-corner")).toBe("top-right");
+		expect(hostStyle(handle, "left")).toBe("984px");
+		expect(hostStyle(handle, "top")).toBe("16px");
+
+		expect(bridge.calls).toHaveLength(0);
+	});
+
+	it("clamps inside a small viewport and follows resize", async () => {
+		setViewport(180, 120);
+		const { shadow, handle } = await mount();
+
+		expect(hostStyle(handle, "left")).toBe("164px");
+		expect(hostStyle(handle, "top")).toBe("104px");
+
+		await drag(shadow, { x: 160, y: 100 }, { x: 900, y: 900 });
+		expect(Number.parseFloat(hostStyle(handle, "left"))).toBeLessThanOrEqual(
+			180,
+		);
+		expect(Number.parseFloat(hostStyle(handle, "top"))).toBeLessThanOrEqual(
+			120,
+		);
+
+		await act(async () => {
+			setViewport(120, 90);
+			window.dispatchEvent(new Event("resize"));
+		});
+
+		expect(hostStyle(handle, "left")).toBe("104px");
+		expect(hostStyle(handle, "top")).toBe("74px");
+		expect(Number.parseFloat(hostStyle(handle, "left"))).toBeGreaterThanOrEqual(
+			0,
+		);
+		expect(Number.parseFloat(hostStyle(handle, "top"))).toBeGreaterThanOrEqual(
+			0,
+		);
+	});
+
+	it("distinguishes a small press from a completed drag", async () => {
+		const { shadow, bridge } = await mount();
+		const action = buttonByName(shadow, "Pause redesign");
+
+		await pointer(shadow, "pointerdown", 400, 400);
+		await pointer(
+			shadow,
+			"pointermove",
+			400 + DRAG_ACTIVATION_THRESHOLD_PX - 1,
+			400,
+		);
+		await pointer(shadow, "pointerup", 400, 400);
+		await activate(action);
+		expect(bridge.calls).toHaveLength(1);
+
+		await drag(shadow, { x: 400, y: 400 }, { x: 460, y: 460 });
+		await activate(action);
+		expect(bridge.calls).toHaveLength(1);
+
+		// The suppression applies only to the activation after the drag.
+		await activate(action);
+		expect(bridge.calls).toHaveLength(2);
+	});
+
+	it("keeps buttons keyboard operable", async () => {
+		const { shadow, bridge } = await mount();
+		const action = buttonByName(shadow, "Pause redesign");
+
+		expect(action.tagName).toBe("BUTTON");
+
+		const enter = new KeyboardEvent("keydown", {
+			key: "Enter",
+			bubbles: true,
+			cancelable: true,
+		});
+		const space = new KeyboardEvent("keydown", {
+			key: " ",
+			bubbles: true,
+			cancelable: true,
+		});
+		await act(async () => {
+			action.dispatchEvent(enter);
+			action.dispatchEvent(space);
+		});
+
+		expect(enter.defaultPrevented).toBe(false);
+		expect(space.defaultPrevented).toBe(false);
+
+		action.focus();
+
+		await activate(action);
+		expect(bridge.calls).toEqual([{ origin: ORIGIN, paused: true }]);
+	});
+});
+
+describe("floating toggle collapse", () => {
+	it("keeps collapse state in memory without storage writes", async () => {
+		const { shadow, handle, bridge } = await mount();
+
+		await activate(buttonByName(shadow, "Collapse redesign control"));
+
+		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
+		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+		expect(shadow.querySelector(".action")).toBeNull();
+
+		// Authoritative refreshes preserve the current-document presentation.
+		await update(handle, true);
+		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
+		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+
+		await activate(buttonByName(shadow, "Expand redesign control"));
+
+		expect(handle.host.getAttribute("data-collapsed")).toBe("false");
+		expect(buttonByName(shadow, "Resume redesign")).toBeDefined();
+		expect(bridge.calls).toHaveLength(0);
+		expect(window.localStorage.length).toBe(0);
+	});
+});
+
+describe("floating toggle capture visibility", () => {
+	it("hides and restores the host synchronously outside React", async () => {
+		const { handle } = await mount();
+
+		handle.setVisible(false);
+		expect(hostStyle(handle, "visibility")).toBe("hidden");
+		expect(handle.host.style.getPropertyPriority("visibility")).toBe(
+			"important",
+		);
+		expect(handle.host.getAttribute("data-capture-hidden")).toBe("true");
+
+		handle.setVisible(true);
+		expect(hostStyle(handle, "visibility")).toBe("visible");
+		expect(handle.host.getAttribute("data-capture-hidden")).toBe("false");
+	});
+
+	it("cannot resurrect an unmounted control", async () => {
+		const { handle } = await mount();
+		await act(async () => {
+			handle.unmount();
+		});
+
+		handle.setVisible(true);
+		expect(document.querySelector(FLOATING_TOGGLE_HOST_SELECTOR)).toBeNull();
+	});
+});
+
+describe("test cleanup", () => {
+	it("unmounts the mounted control", async () => {
+		const { handle } = await mount();
+		await act(async () => {
+			handle.unmount();
+		});
+		expect(document.querySelector(FLOATING_TOGGLE_HOST_SELECTOR)).toBeNull();
+		mounted = null;
+	});
+});

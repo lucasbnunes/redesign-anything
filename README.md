@@ -8,8 +8,21 @@ This repository is an npm workspace monorepo. Run all commands from the reposito
 
 - Chrome Manifest V3 extension built with React, TypeScript, Vite, and CRXJS
 - Shared, framework-independent rule schemas, URL matching, and cascade ordering
+- Toolbar Popup for connection status, manual reconnection, per-origin pause, matching-rule switches, and Side Panel access
 - MCP server package scaffold for later runtime work
 - One root command set for build, checks, type checking, and tests
+
+## Toolbar Popup
+
+The toolbar Popup controls the last-focused browser tab without an MCP agent:
+
+- **Connection status** shows `Connected` while the extension holds an open leader WebSocket and `Offline — Local Mode` otherwise. The status refreshes while the Popup stays open.
+- **Reconnect** asks the background synchronization controller to retry immediately. An existing connection stays authoritative, so no second socket opens.
+- **Pause redesign on this site** adds or removes only the active tab's exact HTTP(S) origin in `pausedOrigins`. Every rule keeps its enabled value, and the change works offline.
+- **Matching rules** lists every non-deleted rule that matches the active tab, including disabled rules and rules on a paused origin. Each switch updates only that rule's `enabled` value and synchronization metadata, so open pages update immediately and a later leader receives the change without a new CSS revision.
+- **Open in Side Panel** opens the extension Side Panel for the same active tab.
+
+A restricted page such as `chrome://settings` and a page with no matching rule each have an explicit state. Controls that cannot act on the page are disabled, while connection status and Reconnect stay available.
 
 ## Requirements
 

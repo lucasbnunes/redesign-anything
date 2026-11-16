@@ -41,6 +41,7 @@ export const USER_CONTROL_OPERATIONS = [
 	"set_rule_enabled",
 	"upsert_rule",
 	"delete_rule",
+	"revert_rule",
 ] as const;
 
 export type UserControlOperation = (typeof USER_CONTROL_OPERATIONS)[number];
@@ -133,6 +134,25 @@ export const DeleteRuleParamsSchema = z
 
 export type DeleteRuleParams = z.infer<typeof DeleteRuleParamsSchema>;
 
+/** A positive stored rule version. */
+export const UserControlRuleVersionSchema = z.number().int().positive();
+
+/**
+ * Parameters for `revert_rule`.
+ *
+ * An omitted `version` asks the leader to undo to the revision before the
+ * active one. Reverting is connected-only, so the background validates the
+ * shape here and forwards the decision to the leader.
+ */
+export const RevertRuleParamsSchema = z
+	.object({
+		ruleId: UserControlRuleIdSchema,
+		version: UserControlRuleVersionSchema.optional(),
+	})
+	.strict();
+
+export type RevertRuleParams = z.infer<typeof RevertRuleParamsSchema>;
+
 const RequestBaseSchema = z.object({
 	type: z.literal(USER_CONTROL_MESSAGE_TYPE),
 	requestId: UserControlRequestIdSchema,
@@ -174,6 +194,12 @@ export const DeleteRuleRequestSchema = RequestBaseSchema.extend({
 	params: DeleteRuleParamsSchema,
 }).strict();
 
+/** A connected-only rule revert request. */
+export const RevertRuleRequestSchema = RequestBaseSchema.extend({
+	operation: z.literal("revert_rule"),
+	params: RevertRuleParamsSchema,
+}).strict();
+
 /** Every valid user-control request. */
 export const UserControlRequestSchema = z.discriminatedUnion("operation", [
 	ConnectionStatusRequestSchema,
@@ -182,6 +208,7 @@ export const UserControlRequestSchema = z.discriminatedUnion("operation", [
 	SetRuleEnabledRequestSchema,
 	UpsertRuleRequestSchema,
 	DeleteRuleRequestSchema,
+	RevertRuleRequestSchema,
 ]);
 
 export type UserControlRequest = z.infer<typeof UserControlRequestSchema>;
@@ -272,6 +299,21 @@ export const DeleteRuleResultSchema = z
 
 export type DeleteRuleResult = z.infer<typeof DeleteRuleResultSchema>;
 
+/**
+ * The result of a connected-only rule revert.
+ *
+ * The restored record arrives through the normal synchronization broadcast,
+ * so the result only confirms that the leader accepted the request.
+ */
+export const RevertRuleResultSchema = z
+	.object({
+		operation: z.literal("revert_rule"),
+		ruleId: UserControlRuleIdSchema,
+	})
+	.strict();
+
+export type RevertRuleResult = z.infer<typeof RevertRuleResultSchema>;
+
 /** Every valid successful result. */
 export const UserControlResultSchema = z.discriminatedUnion("operation", [
 	ConnectionStatusResultSchema,
@@ -280,6 +322,7 @@ export const UserControlResultSchema = z.discriminatedUnion("operation", [
 	SetRuleEnabledResultSchema,
 	UpsertRuleResultSchema,
 	DeleteRuleResultSchema,
+	RevertRuleResultSchema,
 ]);
 
 export type UserControlResult = z.infer<typeof UserControlResultSchema>;
@@ -485,6 +528,31 @@ export function parseUserControlRequest(raw: unknown): UserControlParseResult {
 				return parseFailure(
 					USER_CONTROL_ERROR_CODES.invalidRequest,
 					"The delete_rule parameters are not valid",
+				);
+			}
+			return {
+				ok: true,
+				request: {
+					type: USER_CONTROL_MESSAGE_TYPE,
+					requestId,
+					operation,
+					params: parsed.data,
+				},
+			};
+		}
+		case "revert_rule": {
+			const parsed = RevertRuleParamsSchema.safeParse(params);
+			if (!parsed.success) {
+				const field = parsed.error.issues[0]?.path[0];
+				if (field === "ruleId") {
+					return parseFailure(
+						USER_CONTROL_ERROR_CODES.invalidRuleId,
+						"The rule ID is not valid",
+					);
+				}
+				return parseFailure(
+					USER_CONTROL_ERROR_CODES.invalidRequest,
+					"The revert_rule parameters are not valid",
 				);
 			}
 			return {

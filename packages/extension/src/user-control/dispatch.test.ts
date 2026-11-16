@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	type DeleteRuleResult,
 	parseUserControlRequest,
+	type RevertRuleResult,
 	type SetOriginPausedResult,
 	type SetRuleEnabledResult,
 	type UpsertRuleResult,
@@ -61,7 +62,10 @@ interface Harness {
 
 function setup(
 	rules: StyleRule[] = [makeRule()],
-	options: { target?: UserControlMutationTarget } = {},
+	options: {
+		target?: UserControlMutationTarget;
+		revert?: { connected?: boolean; rpcBody?: unknown };
+	} = {},
 ): Harness {
 	const storage = new FakeUserControlStorage({
 		rules,
@@ -72,6 +76,23 @@ function setup(
 		new UserControlController({
 			storage,
 			clock: { now: () => BASE_TIME + 1_000 },
+			connection: {
+				status: () => options.revert?.connected ?? true,
+			},
+			flushSource: {
+				async flush() {
+					return { ok: true };
+				},
+			},
+			rpcFetch: async () => ({
+				status: 200,
+				json: async () =>
+					options.revert?.rpcBody ?? {
+						protocolVersion: 1,
+						ok: true,
+						result: { id: "rule-a" },
+					},
+			}),
 		});
 	const harness: Harness = {
 		storage,
@@ -255,6 +276,22 @@ describe("UserControlDispatcher mutations", () => {
 		});
 		expect(harness.storage.state.rules[0]?.deletedAt).toBe(BASE_TIME + 1_000);
 	});
+
+	it("routes a revert request and returns its tagged result", async () => {
+		const harness = setup();
+
+		const response = await harness.handler.handle(
+			request("revert_rule", { ruleId: "rule-a", version: 2 }),
+			popupSender,
+		);
+
+		expectBounded(response);
+		expect(response).toMatchObject({
+			ok: true,
+			result: { operation: "revert_rule", ruleId: "rule-a" },
+		});
+		expect(harness.storage.writes).toHaveLength(0);
+	});
 });
 
 describe("UserControlDispatcher sender validation", () => {
@@ -431,6 +468,42 @@ describe("UserControlDispatcher failure shapes", () => {
 		expect(harness.storage.writes).toHaveLength(0);
 	});
 
+	it("answers revert failures with bounded structured codes", async () => {
+		const offline = setup([], { revert: { connected: false } });
+		const offlineResponse = await offline.handler.handle(
+			request("revert_rule", { ruleId: "rule-a" }),
+			popupSender,
+		);
+		expectBounded(offlineResponse);
+		expect(offlineResponse).toMatchObject({
+			ok: false,
+			error: { code: USER_CONTROL_ERROR_CODES.bridgeUnavailable },
+		});
+
+		const leaderError = setup([], {
+			revert: {
+				rpcBody: {
+					protocolVersion: 1,
+					ok: false,
+					error: { code: "revision_not_found", message: "No revision 2" },
+				},
+			},
+		});
+		const leaderResponse = await leaderError.handler.handle(
+			request("revert_rule", { ruleId: "rule-a", version: 2 }),
+			popupSender,
+		);
+		expectBounded(leaderResponse);
+		expect(leaderResponse).toMatchObject({
+			ok: false,
+			error: {
+				code: USER_CONTROL_ERROR_CODES.revisionNotFound,
+				message: "No revision 2",
+			},
+		});
+		expect(leaderError.storage.writes).toHaveLength(0);
+	});
+
 	it("maps an unexpected controller failure to internal_error", async () => {
 		const target: UserControlMutationTarget = {
 			async setOriginPaused(): Promise<SetOriginPausedResult> {
@@ -443,6 +516,9 @@ describe("UserControlDispatcher failure shapes", () => {
 				throw new Error("boom");
 			},
 			async deleteRule(): Promise<DeleteRuleResult> {
+				throw new Error("boom");
+			},
+			async revertRule(): Promise<RevertRuleResult> {
 				throw new Error("boom");
 			},
 		};
@@ -497,6 +573,9 @@ describe("UserControlDispatcher failure shapes", () => {
 			async deleteRule(): Promise<DeleteRuleResult> {
 				throw new Error("not used");
 			},
+			async revertRule(): Promise<RevertRuleResult> {
+				throw new Error("not used");
+			},
 		};
 		const harness = setup([], { target });
 
@@ -524,6 +603,9 @@ describe("UserControlDispatcher failure shapes", () => {
 				throw new Error("x".repeat(2_000));
 			},
 			async deleteRule(): Promise<DeleteRuleResult> {
+				throw new Error("x".repeat(2_000));
+			},
+			async revertRule(): Promise<RevertRuleResult> {
 				throw new Error("x".repeat(2_000));
 			},
 		};
@@ -567,6 +649,7 @@ describe("UserControlDispatcher failure shapes", () => {
 				"request-e",
 			),
 			request("delete_rule", { ruleId: "rule-a" }, "request-f"),
+			request("revert_rule", { ruleId: "rule-a", version: 2 }, "request-g"),
 		];
 
 		for (const raw of requests) {

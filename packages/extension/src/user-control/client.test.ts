@@ -49,6 +49,8 @@ function resultFor(request: UserControlRequest): UserControlResult {
 				operation: "delete_rule",
 				rule: { ...RULE, deletedAt: RULE.updatedAt + 1 },
 			};
+		case "revert_rule":
+			return { operation: "revert_rule", ruleId: request.params.ruleId };
 	}
 }
 
@@ -121,6 +123,7 @@ describe("createUserControlClient", () => {
 			css: "body { color: red; }",
 		});
 		await bridge.deleteRule("rule-a");
+		await bridge.revertRule({ ruleId: "rule-a", version: 2 });
 
 		expect(harness.sent.map((request) => request.operation)).toEqual([
 			"reconnect",
@@ -128,6 +131,7 @@ describe("createUserControlClient", () => {
 			"set_rule_enabled",
 			"upsert_rule",
 			"delete_rule",
+			"revert_rule",
 		]);
 		expect(harness.sent[3]?.params).toEqual({
 			id: "rule-a",
@@ -136,6 +140,7 @@ describe("createUserControlClient", () => {
 			css: "body { color: red; }",
 		});
 		expect(harness.sent[4]?.params).toEqual({ ruleId: "rule-a" });
+		expect(harness.sent[5]?.params).toEqual({ ruleId: "rule-a", version: 2 });
 	});
 
 	it("returns the committed record for rule mutations", async () => {
@@ -165,6 +170,53 @@ describe("createUserControlClient", () => {
 				rule: { id: "rule-a", deletedAt: RULE.updatedAt + 1 },
 			},
 		});
+	});
+
+	it("builds revert requests with and without a target version", async () => {
+		const harness = respondingTransport((request) => ({
+			type: USER_CONTROL_RESPONSE_TYPE,
+			requestId: request.requestId,
+			ok: true,
+			result: resultFor(request),
+		}));
+		const bridge = client(harness.transport);
+
+		const undo = await bridge.revertRule({ ruleId: "rule-a" });
+		const exact = await bridge.revertRule({ ruleId: "rule-a", version: 3 });
+
+		expect(harness.sent[0]?.params).toEqual({ ruleId: "rule-a" });
+		expect(harness.sent[1]?.params).toEqual({ ruleId: "rule-a", version: 3 });
+		expect(undo).toMatchObject({
+			requestId: "request-1",
+			ok: true,
+			result: { operation: "revert_rule", ruleId: "rule-a" },
+		});
+		expect(exact).toMatchObject({ ok: true, result: { ruleId: "rule-a" } });
+	});
+
+	it("maps revert leader failures without rewriting their codes", async () => {
+		const codes = [
+			USER_CONTROL_ERROR_CODES.bridgeUnavailable,
+			USER_CONTROL_ERROR_CODES.revisionNotFound,
+			USER_CONTROL_ERROR_CODES.noPreviousRevision,
+			USER_CONTROL_ERROR_CODES.rpcFailed,
+		];
+		for (const code of codes) {
+			const bridge = client({
+				async sendMessage() {
+					return {
+						type: USER_CONTROL_RESPONSE_TYPE,
+						requestId: "request-1",
+						ok: false,
+						error: { code, message: "The rule could not be reverted" },
+					};
+				},
+			});
+
+			await expect(
+				bridge.revertRule({ ruleId: "rule-a" }),
+			).resolves.toMatchObject({ ok: false, error: { code } });
+		}
 	});
 
 	it("returns a bounded bridge_unavailable error when the transport throws", async () => {

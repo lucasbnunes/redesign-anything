@@ -11,6 +11,8 @@
 import {
 	type DeleteRuleResult,
 	parseUserControlRequest,
+	type RevertRuleParams,
+	type RevertRuleResult,
 	recoverUserControlRequestId,
 	type SetOriginPausedResult,
 	type SetRuleEnabledResult,
@@ -53,6 +55,7 @@ export interface UserControlMutationTarget {
 	): Promise<SetRuleEnabledResult>;
 	upsertRule(params: UpsertRuleParams): Promise<UpsertRuleResult>;
 	deleteRule(ruleId: string): Promise<DeleteRuleResult>;
+	revertRule(params: RevertRuleParams): Promise<RevertRuleResult>;
 }
 
 /** Injectable dispatcher dependencies. */
@@ -177,6 +180,8 @@ class UserControlDispatcher implements UserControlRequestHandler {
 				return this.#control.upsertRule(request.params);
 			case "delete_rule":
 				return this.#control.deleteRule(request.params.ruleId);
+			case "revert_rule":
+				return this.#control.revertRule(request.params);
 		}
 	}
 }

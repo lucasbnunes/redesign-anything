@@ -14,8 +14,8 @@
 
 ## 3. Connected-only revert forwarding
 
-- [ ] 3.1 Add a flush capability to `SyncController` that resolves once pending local rule uploads have been sent (or reports failure when disconnected); verify sync-controller unit tests cover flush with pending changes, flush when idle, and flush while offline.
-- [ ] 3.2 Add the `revert_rule` user-control operation (`{ ruleId, version? }`): gate on the connection façade (`bridge_unavailable` with connect-to-server message when offline), flush pending uploads, POST the shared `RpcRequestSchema` payload (`operation: "revert_rule"`) to `http://127.0.0.1:43120/rpc` through an injectable fetch-like transport, validate the reply with the shared RPC response schema, and map leader errors (`revision_not_found`, `no_previous_revision`, …) to bounded user-control errors without local writes; verify contract/controller/dispatch/client tests cover the offline gate, successful forwarding, flush failure, malformed replies, and leader error mapping.
+- [x] 3.1 Add a flush capability to `SyncController` that resolves once pending local rule uploads have been sent (or reports failure when disconnected); verify sync-controller unit tests cover flush with pending changes, flush when idle, and flush while offline.
+- [x] 3.2 Add the `revert_rule` user-control operation (`{ ruleId, version? }`): gate on the connection façade (`bridge_unavailable` with connect-to-server message when offline), flush pending uploads, POST the shared `RpcRequestSchema` payload (`operation: "revert_rule"`) to `http://127.0.0.1:43120/rpc` through an injectable fetch-like transport, validate the reply with the shared RPC response schema, and map leader errors (`revision_not_found`, `no_previous_revision`, …) to bounded user-control errors without local writes; verify contract/controller/dispatch/client tests cover the offline gate, successful forwarding, flush failure, malformed replies, and leader error mapping.
 
 ## 4. Content preview overlay
 

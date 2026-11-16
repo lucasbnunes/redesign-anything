@@ -142,6 +142,30 @@ describe("parseUserControlRequest acceptance", () => {
 		}
 	});
 
+	it("accepts a rule revert request", () => {
+		const withoutVersion = parseUserControlRequest(
+			request("revert_rule", { ruleId: "rule-a" }),
+		);
+		expect(withoutVersion.ok).toBe(true);
+		if (
+			withoutVersion.ok &&
+			withoutVersion.request.operation === "revert_rule"
+		) {
+			expect(withoutVersion.request.params).toEqual({ ruleId: "rule-a" });
+		}
+
+		const withVersion = parseUserControlRequest(
+			request("revert_rule", { ruleId: "rule-a", version: 2 }),
+		);
+		expect(withVersion.ok).toBe(true);
+		if (withVersion.ok && withVersion.request.operation === "revert_rule") {
+			expect(withVersion.request.params).toEqual({
+				ruleId: "rule-a",
+				version: 2,
+			});
+		}
+	});
+
 	it("agrees with the exported request union for a valid request", () => {
 		const raw = request("set_origin_paused", {
 			origin: "https://example.test",
@@ -230,6 +254,24 @@ describe("parseUserControlRequest rejection", () => {
 		);
 		expect(
 			parseError(request("delete_rule", { ruleId: "rule-a", extra: true })),
+		).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
+	});
+
+	it("rejects malformed revert parameters", () => {
+		expect(parseError(request("revert_rule", {}))).toBe(
+			USER_CONTROL_ERROR_CODES.invalidRuleId,
+		);
+		expect(parseError(request("revert_rule", { ruleId: "" }))).toBe(
+			USER_CONTROL_ERROR_CODES.invalidRuleId,
+		);
+		const invalidVersions: unknown[] = [0, -1, 1.5, "2", null];
+		for (const version of invalidVersions) {
+			expect(
+				parseError(request("revert_rule", { ruleId: "rule-a", version })),
+			).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
+		}
+		expect(
+			parseError(request("revert_rule", { ruleId: "rule-a", force: true })),
 		).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
 	});
 
@@ -437,6 +479,24 @@ describe("user-control response validation", () => {
 				requestId: "request-1",
 				ok: true,
 				result: { operation: "delete_rule", ruleId: "rule-a" },
+			}).success,
+		).toBe(false);
+
+		// A revert result reports the accepted target only.
+		expect(
+			UserControlResponseSchema.safeParse({
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "request-1",
+				ok: true,
+				result: { operation: "revert_rule", ruleId: "rule-a" },
+			}).success,
+		).toBe(true);
+		expect(
+			UserControlResponseSchema.safeParse({
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "request-1",
+				ok: true,
+				result: { operation: "revert_rule" },
 			}).success,
 		).toBe(false);
 	});

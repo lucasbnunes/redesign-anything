@@ -49,6 +49,26 @@ export const RECONNECT_ALARM_PERIOD_MINUTES = 1;
 /** The application-level keep-alive interval. */
 export const KEEPALIVE_INTERVAL_MS = 20_000;
 
+/** Why a {@link SyncController.flush} could not send every pending upload. */
+export type SyncFlushFailureReason =
+	| "disconnected"
+	| "storage_failed"
+	| "send_failed";
+
+/**
+ * The outcome of {@link SyncController.flush}.
+ *
+ * A successful flush resolves after every pending local rule upload reached
+ * the leader; a failed flush reports why without retrying or dropping records.
+ */
+export type SyncFlushResult =
+	| { ok: true }
+	| {
+			ok: false;
+			reason: SyncFlushFailureReason;
+			message: string;
+	  };
+
 /** Construction options for {@link SyncController}. */
 export interface SyncControllerOptions {
 	chrome: ChromeLike;
@@ -84,6 +104,9 @@ export class SyncController {
 
 	/** The last records written to or sent to the leader, keyed by rule ID. */
 	#serverKnown = new Map<string, StyleRule>();
+
+	/** Uploads that failed, keyed by rule ID with the encoding that failed. */
+	#unsent = new Map<string, string>();
 
 	#errors: string[] = [];
 	#protocolErrors: string[] = [];
@@ -195,6 +218,66 @@ export class SyncController {
 			return;
 		}
 		this.#scheduler.wakeNow();
+	}
+
+	/**
+	 * Send every pending local rule upload and resolve once they are sent.
+	 *
+	 * A storage write reaches the controller through an asynchronous change
+	 * event, so a caller that just wrote storage can hold a record the leader
+	 * has not seen yet. Flushing re-reads the latest rules, uploads every
+	 * genuine local winner exactly like a change event would, and reports a
+	 * failure instead of pretending the leader is up to date. The leader's
+	 * later echo of an uploaded record is still recognized, so a flush never
+	 * creates a redundant revision.
+	 */
+	async flush(): Promise<SyncFlushResult> {
+		if (!this.#connected) {
+			return {
+				ok: false,
+				reason: "disconnected",
+				message: "The extension is not connected to the leader",
+			};
+		}
+
+		let incoming: Map<string, StyleRule>;
+		try {
+			incoming = await this.#storage.read();
+		} catch (error) {
+			this.#errors.push(`Failed to read rules: ${String(error)}`);
+			return {
+				ok: false,
+				reason: "storage_failed",
+				message: `Pending rule changes could not be read: ${String(error)}`,
+			};
+		}
+
+		if (!this.#connected) {
+			return {
+				ok: false,
+				reason: "disconnected",
+				message: "The extension is not connected to the leader",
+			};
+		}
+
+		const outgoing = this.#pendingUploads(incoming);
+		this.#replica = incoming;
+
+		let unsent = 0;
+		for (const rule of outgoing) {
+			if (!this.#upload(rule)) {
+				unsent += 1;
+			}
+		}
+
+		if (unsent > 0) {
+			return {
+				ok: false,
+				reason: "send_failed",
+				message: `${unsent} pending rule change(s) could not be sent to the leader`,
+			};
+		}
+		return { ok: true };
 	}
 
 	// --- connection lifecycle ------------------------------------------------
@@ -504,15 +587,7 @@ export class SyncController {
 		}
 
 		for (const rule of localWinners) {
-			if (
-				this.#send({
-					protocolVersion: PROTOCOL_VERSION,
-					type: "rule-update",
-					rule,
-				})
-			) {
-				this.#serverKnown.set(rule.id, rule);
-			}
+			this.#upload(rule);
 		}
 	}
 
@@ -542,8 +617,30 @@ export class SyncController {
 	 */
 	#applyLocalChange(newValue: unknown): void {
 		const incoming = rulesToMap(parseRuleRecords(newValue));
+		const outgoing = this.#pendingUploads(incoming);
+
+		this.#replica = incoming;
+
+		if (!this.#connected) {
+			return;
+		}
+
+		for (const rule of outgoing) {
+			this.#upload(rule);
+		}
+	}
+
+	/**
+	 * Collect the records a change from `previous` to `incoming` must upload.
+	 *
+	 * Pure detection: nothing is sent and no state changes, so the storage
+	 * change path and an explicit flush agree on exactly which records are
+	 * genuine local winners.
+	 */
+	#pendingUploads(incoming: Map<string, StyleRule>): StyleRule[] {
 		const previous = this.#replica;
 		const outgoing: StyleRule[] = [];
+		const collected = new Set<string>();
 
 		for (const [id, rule] of incoming) {
 			const before = previous.get(id);
@@ -566,25 +663,50 @@ export class SyncController {
 			}
 
 			outgoing.push(rule);
+			collected.add(id);
 		}
 
-		this.#replica = incoming;
-
-		if (!this.#connected) {
-			return;
-		}
-
-		for (const rule of outgoing) {
-			if (
-				this.#send({
-					protocolVersion: PROTOCOL_VERSION,
-					type: "rule-update",
-					rule,
-				})
-			) {
-				this.#serverKnown.set(rule.id, rule);
+		// A record whose upload failed is retried even though storage did not
+		// change again, unless it was superseded or the leader now holds it.
+		for (const [id, encoding] of this.#unsent) {
+			if (collected.has(id)) {
+				continue;
 			}
+			const rule = incoming.get(id);
+			if (rule === undefined || canonicalRuleEncoding(rule) !== encoding) {
+				this.#unsent.delete(id);
+				continue;
+			}
+			const known = this.#serverKnown.get(id);
+			if (known !== undefined && canonicalRuleEncoding(known) === encoding) {
+				this.#unsent.delete(id);
+				continue;
+			}
+			outgoing.push(rule);
 		}
+
+		return outgoing;
+	}
+
+	/**
+	 * Send one rule update and remember an upload that did not leave.
+	 *
+	 * A failed upload stays pending until a later flush retries it or a
+	 * handshake supplies the record, so a retry never reports a false success.
+	 */
+	#upload(rule: StyleRule): boolean {
+		const sent = this.#send({
+			protocolVersion: PROTOCOL_VERSION,
+			type: "rule-update",
+			rule,
+		});
+		if (sent) {
+			this.#serverKnown.set(rule.id, rule);
+			this.#unsent.delete(rule.id);
+		} else {
+			this.#unsent.set(rule.id, canonicalRuleEncoding(rule));
+		}
+		return sent;
 	}
 
 	// --- storage and wake wiring --------------------------------------------

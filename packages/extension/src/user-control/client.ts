@@ -8,6 +8,7 @@
  * {@link UserControlResponse}.
  */
 import {
+	type RevertRuleParams,
 	type UpsertRuleParams,
 	USER_CONTROL_ERROR_CODES,
 	USER_CONTROL_MESSAGE_TYPE,
@@ -51,6 +52,8 @@ export interface UserControlClient {
 	upsertRule(params: UpsertRuleParams): Promise<UserControlResponse>;
 	/** Tombstone one stored rule and keep its record for synchronization. */
 	deleteRule(ruleId: string): Promise<UserControlResponse>;
+	/** Revert one rule through the connected leader; connected-only. */
+	revertRule(params: RevertRuleParams): Promise<UserControlResponse>;
 }
 
 let fallbackSequence = 0;
@@ -163,6 +166,15 @@ class BridgeClient implements UserControlClient {
 			requestId: this.#createRequestId(),
 			operation: "delete_rule",
 			params: { ruleId },
+		});
+	}
+
+	revertRule(params: RevertRuleParams): Promise<UserControlResponse> {
+		return this.request({
+			type: USER_CONTROL_MESSAGE_TYPE,
+			requestId: this.#createRequestId(),
+			operation: "revert_rule",
+			params,
 		});
 	}
 

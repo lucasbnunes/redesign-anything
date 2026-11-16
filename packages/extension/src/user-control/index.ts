@@ -18,6 +18,8 @@ export type {
 	DeleteRuleResult,
 	EmptyParams,
 	ReconnectResult,
+	RevertRuleParams,
+	RevertRuleResult,
 	SetOriginPausedParams,
 	SetOriginPausedResult,
 	SetRuleEnabledParams,
@@ -44,6 +46,9 @@ export {
 	parseUserControlRequest,
 	ReconnectRequestSchema,
 	ReconnectResultSchema,
+	RevertRuleParamsSchema,
+	RevertRuleRequestSchema,
+	RevertRuleResultSchema,
 	recoverUserControlRequestId,
 	SetOriginPausedParamsSchema,
 	SetOriginPausedRequestSchema,
@@ -63,6 +68,9 @@ export {
 	UserControlResponseSchema,
 	UserControlResultSchema,
 	UserControlRuleIdSchema,
+	UserControlRuleVersionSchema,
 } from "./contract";
 export type { UserControlErrorCode } from "./errors";
 export { USER_CONTROL_ERROR_CODES } from "./errors";
+export type { RpcFetch, RpcFetchResponse } from "./rpc";
+export { LEADER_RPC_URL, systemRpcFetch } from "./rpc";

@@ -251,6 +251,11 @@ export class FakeUserControlBridge implements UserControlClient {
 		return Promise.resolve(failureResponse());
 	}
 
+	/** The Popup never reverts rules; see {@link upsertRule}. */
+	revertRule(): Promise<UserControlResponse> {
+		return Promise.resolve(failureResponse());
+	}
+
 	request(): Promise<UserControlResponse> {
 		return Promise.resolve(failureResponse());
 	}

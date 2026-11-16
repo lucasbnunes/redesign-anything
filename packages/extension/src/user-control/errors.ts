@@ -27,6 +27,16 @@ export const USER_CONTROL_ERROR_CODES = {
 	invalidResponse: "invalid_response",
 	/** The background could not be reached from the calling context. */
 	bridgeUnavailable: "bridge_unavailable",
+	/** The leader's loopback RPC endpoint could not be reached. */
+	rpcUnavailable: "rpc_unavailable",
+	/** The leader rejected a forwarded operation for another reason. */
+	rpcFailed: "rpc_failed",
+	/** The leader's reply did not match the shared RPC response schema. */
+	invalidRpcResponse: "invalid_rpc_response",
+	/** The rule has no CSS revision with the requested version. */
+	revisionNotFound: "revision_not_found",
+	/** The rule has no preceding CSS revision to revert to. */
+	noPreviousRevision: "no_previous_revision",
 	/** An unexpected failure that must not leak internals. */
 	internalError: "internal_error",
 } as const;

@@ -1,7 +1,9 @@
 import type { StyleRule } from "@redesign-anything/shared";
 import { describe, expect, it } from "vitest";
+import type { SyncFlushResult } from "../background/sync-controller";
 import { type UserControlClock, UserControlController } from "./controller";
 import { USER_CONTROL_ERROR_CODES } from "./errors";
+import type { RpcFetch, RpcFetchResponse } from "./rpc";
 import type { UserControlStorage } from "./storage";
 import { FakeUserControlStorage } from "./test/fakes";
 
@@ -662,6 +664,272 @@ describe("UserControlController failures and recovery", () => {
 		expect(result.changed).toBe(true);
 		expect(storage.state.rules[0]?.enabled).toBe(true);
 		expect(storage.writes).toEqual([{ key: "rules" }]);
+	});
+});
+
+describe("UserControlController revert", () => {
+	interface RpcCall {
+		url: string;
+		init: { method: "POST"; headers: Record<string, string>; body: string };
+	}
+
+	interface RevertHarness {
+		storage: FakeUserControlStorage;
+		controller: UserControlController;
+		calls: RpcCall[];
+		connection: { connected: boolean; checks: number };
+		flush: { calls: number };
+	}
+
+	function jsonResponse(body: unknown, status = 200): RpcFetchResponse {
+		return {
+			status,
+			json: async () => body,
+		};
+	}
+
+	function revertSetup(
+		options: {
+			connected?: boolean;
+			flushResult?: SyncFlushResult;
+			flushThrows?: boolean;
+			rpcThrows?: boolean;
+			rpcBody?: unknown;
+			rpcStatus?: number;
+			rpcJsonThrows?: boolean;
+			onFlush?: () => void;
+		} = {},
+	): RevertHarness {
+		const storage = new FakeUserControlStorage({ rules: [makeRule()] });
+		const calls: RpcCall[] = [];
+		const connection = { connected: options.connected ?? true, checks: 0 };
+		const flush = { calls: 0 };
+
+		const rpcFetch: RpcFetch = async (url, init) => {
+			calls.push({ url, init });
+			if (options.rpcThrows === true) {
+				throw new Error("fetch failed");
+			}
+			if (options.rpcJsonThrows === true) {
+				return {
+					status: options.rpcStatus ?? 200,
+					json: async () => {
+						throw new Error("not json");
+					},
+				};
+			}
+			return jsonResponse(
+				options.rpcBody ?? {
+					protocolVersion: 1,
+					ok: true,
+					result: { id: "rule-a" },
+				},
+				options.rpcStatus ?? 200,
+			);
+		};
+
+		const controller = new UserControlController({
+			storage,
+			clock: fixedClock(BASE_TIME + 10_000),
+			connection: {
+				status() {
+					connection.checks += 1;
+					return connection.connected;
+				},
+			},
+			flushSource: {
+				async flush() {
+					flush.calls += 1;
+					options.onFlush?.();
+					if (options.flushThrows === true) {
+						throw new Error("flush exploded");
+					}
+					return options.flushResult ?? { ok: true };
+				},
+			},
+			rpcFetch,
+			rpcUrl: "http://127.0.0.1:9/rpc",
+		});
+
+		return { storage, controller, calls, connection, flush };
+	}
+
+	it("refuses to revert while the connection is down", async () => {
+		const harness = revertSetup({ connected: false });
+
+		expect(
+			await errorCode(harness.controller.revertRule({ ruleId: "rule-a" })),
+		).toBe(USER_CONTROL_ERROR_CODES.bridgeUnavailable);
+		expect(harness.connection.checks).toBe(1);
+		expect(harness.flush.calls).toBe(0);
+		expect(harness.calls).toHaveLength(0);
+		expect(harness.storage.writes).toHaveLength(0);
+
+		// The explicit message tells the user what to do next.
+		try {
+			await harness.controller.revertRule({ ruleId: "rule-a" });
+		} catch (error) {
+			expect((error as Error).message).toContain("Connect to the MCP server");
+		}
+	});
+
+	it("fails closed without injected dependencies", async () => {
+		const { storage, controller } = setup([makeRule()]);
+
+		expect(await errorCode(controller.revertRule({ ruleId: "rule-a" }))).toBe(
+			USER_CONTROL_ERROR_CODES.bridgeUnavailable,
+		);
+		expect(storage.writes).toHaveLength(0);
+	});
+
+	it("flushes pending uploads, then forwards one validated RPC request", async () => {
+		const harness = revertSetup({
+			rpcBody: { protocolVersion: 1, ok: true, result: { id: "rule-a" } },
+		});
+
+		const result = await harness.controller.revertRule({
+			ruleId: "rule-a",
+			version: 2,
+		});
+
+		expect(result).toEqual({ operation: "revert_rule", ruleId: "rule-a" });
+		expect(harness.flush.calls).toBe(1);
+		expect(harness.calls).toHaveLength(1);
+		const call = harness.calls[0];
+		expect(call?.url).toBe("http://127.0.0.1:9/rpc");
+		expect(call?.init.method).toBe("POST");
+		expect(call?.init.headers["content-type"]).toBe("application/json");
+		expect(JSON.parse(call?.init.body ?? "")).toEqual({
+			protocolVersion: 1,
+			operation: "revert_rule",
+			params: { id: "rule-a", version: 2 },
+		});
+		expect(harness.storage.writes).toHaveLength(0);
+	});
+
+	it("omits an absent version from the forwarded payload", async () => {
+		const harness = revertSetup();
+
+		await harness.controller.revertRule({ ruleId: "rule-a" });
+
+		expect(JSON.parse(harness.calls[0]?.init.body ?? "")).toEqual({
+			protocolVersion: 1,
+			operation: "revert_rule",
+			params: { id: "rule-a" },
+		});
+	});
+
+	it("flushes after a queued local mutation has committed", async () => {
+		const harness = revertSetup({
+			onFlush: () => {
+				expect(harness.storage.state.rules[0]?.enabled).toBe(false);
+			},
+		});
+
+		const mutation = harness.controller.setRuleEnabled("rule-a", false);
+		const revert = harness.controller.revertRule({ ruleId: "rule-a" });
+		await Promise.all([mutation, revert]);
+
+		expect(harness.storage.writes).toEqual([{ key: "rules" }]);
+	});
+
+	it("reports a flush failure without forwarding or writing", async () => {
+		const failedFlush = revertSetup({
+			flushResult: {
+				ok: false,
+				reason: "send_failed",
+				message: "1 pending rule change could not be sent",
+			},
+		});
+		expect(
+			await errorCode(failedFlush.controller.revertRule({ ruleId: "rule-a" })),
+		).toBe(USER_CONTROL_ERROR_CODES.rpcFailed);
+
+		const offlineFlush = revertSetup({
+			flushResult: {
+				ok: false,
+				reason: "disconnected",
+				message: "The extension is not connected to the leader",
+			},
+		});
+		expect(
+			await errorCode(offlineFlush.controller.revertRule({ ruleId: "rule-a" })),
+		).toBe(USER_CONTROL_ERROR_CODES.bridgeUnavailable);
+
+		const throwingFlush = revertSetup({ flushThrows: true });
+		expect(
+			await errorCode(
+				throwingFlush.controller.revertRule({ ruleId: "rule-a" }),
+			),
+		).toBe(USER_CONTROL_ERROR_CODES.rpcFailed);
+
+		for (const harness of [failedFlush, offlineFlush, throwingFlush]) {
+			expect(harness.calls).toHaveLength(0);
+			expect(harness.storage.writes).toHaveLength(0);
+		}
+	});
+
+	it("reports an unreachable transport without local writes", async () => {
+		const harness = revertSetup({ rpcThrows: true });
+
+		expect(
+			await errorCode(harness.controller.revertRule({ ruleId: "rule-a" })),
+		).toBe(USER_CONTROL_ERROR_CODES.rpcUnavailable);
+		expect(harness.storage.writes).toHaveLength(0);
+	});
+
+	it("rejects malformed replies instead of assuming success", async () => {
+		const malformed = revertSetup({ rpcBody: { ok: true } });
+		expect(
+			await errorCode(malformed.controller.revertRule({ ruleId: "rule-a" })),
+		).toBe(USER_CONTROL_ERROR_CODES.invalidRpcResponse);
+
+		const unreadable = revertSetup({ rpcJsonThrows: true, rpcStatus: 502 });
+		expect(
+			await errorCode(unreadable.controller.revertRule({ ruleId: "rule-a" })),
+		).toBe(USER_CONTROL_ERROR_CODES.invalidRpcResponse);
+
+		expect(malformed.storage.writes).toHaveLength(0);
+		expect(unreadable.storage.writes).toHaveLength(0);
+	});
+
+	it("maps leader revert failures to bounded user-control codes", async () => {
+		const cases: Array<[string, string]> = [
+			["revision_not_found", USER_CONTROL_ERROR_CODES.revisionNotFound],
+			["no_previous_revision", USER_CONTROL_ERROR_CODES.noPreviousRevision],
+			["rule_not_found", USER_CONTROL_ERROR_CODES.ruleNotFound],
+			["rule_deleted", USER_CONTROL_ERROR_CODES.ruleDeleted],
+			["invalid_params", USER_CONTROL_ERROR_CODES.invalidRequest],
+			["protocol_error", USER_CONTROL_ERROR_CODES.rpcFailed],
+		];
+
+		for (const [leaderCode, expected] of cases) {
+			const harness = revertSetup({
+				rpcBody: {
+					protocolVersion: 1,
+					ok: false,
+					error: { code: leaderCode, message: "x".repeat(900) },
+				},
+			});
+
+			expect(
+				await errorCode(harness.controller.revertRule({ ruleId: "rule-a" })),
+			).toBe(expected);
+			expect(harness.storage.writes).toHaveLength(0);
+		}
+	});
+
+	it("rejects an invalid version before calling any collaborator", async () => {
+		const harness = revertSetup();
+
+		expect(
+			await errorCode(
+				harness.controller.revertRule({ ruleId: "rule-a", version: 0 }),
+			),
+		).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
+		expect(harness.connection.checks).toBe(0);
+		expect(harness.flush.calls).toBe(0);
+		expect(harness.calls).toHaveLength(0);
 	});
 });
 

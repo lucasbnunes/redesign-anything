@@ -9,6 +9,7 @@
 
 import { UserControlController } from "../user-control/controller";
 import { createUserControlDispatcher } from "../user-control/dispatch";
+import { systemRpcFetch } from "../user-control/rpc";
 import { createChromeUserControlStorage } from "../user-control/storage";
 import {
 	type BrowserChromeLike,
@@ -31,6 +32,11 @@ const controller = createSyncController({
 
 const userControl = new UserControlController({
 	storage: createChromeUserControlStorage(chromeApi),
+	connection: createSyncConnectionFacade(controller),
+	// Flushing drains rules the sync controller has not uploaded yet; the
+	// transport reaches the leader's existing loopback `/rpc` endpoint.
+	flushSource: controller,
+	rpcFetch: systemRpcFetch,
 });
 
 // An unavailable runtime ID fails closed: no sender can prove it belongs to

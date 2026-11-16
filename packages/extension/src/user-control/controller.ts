@@ -11,20 +11,28 @@ import {
 	createRuleRevision,
 	nextRuleTimestamp,
 	normalizeCssNewlines,
+	PROTOCOL_VERSION,
+	RpcRequestSchema,
+	RpcResponseSchema,
 	type StyleRule,
 	withCssRevision,
 } from "@redesign-anything/shared";
+import type { SyncFlushResult } from "../background/sync-controller";
 import {
 	type DeleteRuleResult,
 	HttpOriginSchema,
+	type RevertRuleParams,
+	type RevertRuleResult,
 	type SetOriginPausedResult,
 	type SetRuleEnabledResult,
 	type UpsertRuleParams,
 	type UpsertRuleResult,
 	UserControlRuleIdSchema,
+	UserControlRuleVersionSchema,
 } from "./contract";
 import { USER_CONTROL_ERROR_CODES, UserControlError } from "./errors";
 import { isPatternValid } from "./pattern";
+import { LEADER_RPC_URL, type RpcFetch, systemRpcFetch } from "./rpc";
 import type { UserControlState, UserControlStorage } from "./storage";
 
 /** The wall clock the controller reads for monotonic timestamps. */
@@ -45,6 +53,75 @@ export interface UserControlControllerOptions {
 	clock?: UserControlClock;
 	/** Override the generated rule ID source in tests. */
 	createRuleId?: () => string;
+	/** Gates leader-only operations; omitted fails closed. */
+	connection?: RevertConnection;
+	/** Drains pending local uploads before a leader-only operation. */
+	flushSource?: RevertFlushSource;
+	/** Override the loopback RPC transport in tests. */
+	rpcFetch?: RpcFetch;
+	/** Override the loopback RPC endpoint in tests. */
+	rpcUrl?: string;
+}
+
+/** The connection state a leader-only operation requires. */
+export interface RevertConnection {
+	status(): boolean;
+}
+
+/** The pending-upload surface a leader-only operation drains first. */
+export interface RevertFlushSource {
+	flush(): Promise<SyncFlushResult>;
+}
+
+/** The fail-closed connection used when the background injects none. */
+const offlineConnection: RevertConnection = {
+	status() {
+		return false;
+	},
+};
+
+/** The fail-closed flush used when the background injects none. */
+const unavailableFlush: RevertFlushSource = {
+	async flush() {
+		return {
+			ok: false,
+			reason: "disconnected",
+			message: "The extension is not connected to the leader",
+		};
+	},
+};
+
+/**
+ * Map a leader rule error code to the user-control vocabulary.
+ *
+ * Codes the leader might add later still fail bounded as `rpc_failed`, so an
+ * unknown value can never leak into the response unlabelled.
+ */
+const REVERT_ERROR_CODES: Readonly<Record<string, string>> = {
+	rule_not_found: USER_CONTROL_ERROR_CODES.ruleNotFound,
+	rule_deleted: USER_CONTROL_ERROR_CODES.ruleDeleted,
+	revision_not_found: USER_CONTROL_ERROR_CODES.revisionNotFound,
+	no_previous_revision: USER_CONTROL_ERROR_CODES.noPreviousRevision,
+	invalid_params: USER_CONTROL_ERROR_CODES.invalidRequest,
+	invalid_request: USER_CONTROL_ERROR_CODES.invalidRequest,
+};
+
+function revertErrorCode(code: string): string {
+	return REVERT_ERROR_CODES[code] ?? USER_CONTROL_ERROR_CODES.rpcFailed;
+}
+
+/** Map a flush failure to the user-control error the caller sees. */
+function flushErrorCode(
+	reason: Extract<SyncFlushResult, { ok: false }>["reason"],
+): string {
+	switch (reason) {
+		case "disconnected":
+			return USER_CONTROL_ERROR_CODES.bridgeUnavailable;
+		case "storage_failed":
+			return USER_CONTROL_ERROR_CODES.storageFailed;
+		case "send_failed":
+			return USER_CONTROL_ERROR_CODES.rpcFailed;
+	}
 }
 
 /** Generate a rule ID that stays unique across replicas. */
@@ -69,6 +146,10 @@ export class UserControlController {
 	readonly #storage: UserControlStorage;
 	readonly #clock: UserControlClock;
 	readonly #createRuleId: () => string;
+	readonly #connection: RevertConnection;
+	readonly #flushSource: RevertFlushSource;
+	readonly #rpcFetch: RpcFetch;
+	readonly #rpcUrl: string;
 
 	/** Resolves when every action queued so far has settled. */
 	#tail: Promise<void> = Promise.resolve();
@@ -77,6 +158,10 @@ export class UserControlController {
 		this.#storage = options.storage;
 		this.#clock = options.clock ?? systemUserControlClock;
 		this.#createRuleId = options.createRuleId ?? defaultRuleId;
+		this.#connection = options.connection ?? offlineConnection;
+		this.#flushSource = options.flushSource ?? unavailableFlush;
+		this.#rpcFetch = options.rpcFetch ?? systemRpcFetch;
+		this.#rpcUrl = options.rpcUrl ?? LEADER_RPC_URL;
 	}
 
 	/**
@@ -348,6 +433,118 @@ export class UserControlController {
 			);
 			await this.#writeRules(next);
 			return { operation: "delete_rule", rule: tombstone };
+		});
+	}
+
+	/**
+	 * Revert one stored rule through the connected leader.
+	 *
+	 * Reverting needs historical CSS that only the leader keeps on disk, so
+	 * this operation never writes local storage. It fails closed when the
+	 * extension's own socket is down, drains every pending local upload first
+	 * so the leader reverts from the latest state, and forwards one validated
+	 * `revert_rule` RPC envelope. The restored rule arrives later through the
+	 * normal synchronization broadcast.
+	 */
+	revertRule(params: RevertRuleParams): Promise<RevertRuleResult> {
+		return this.#enqueue(async () => {
+			if (!UserControlRuleIdSchema.safeParse(params.ruleId).success) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.invalidRuleId,
+					"The rule ID is not valid",
+				);
+			}
+			if (
+				params.version !== undefined &&
+				!UserControlRuleVersionSchema.safeParse(params.version).success
+			) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.invalidRequest,
+					"The revert version must be a positive integer",
+				);
+			}
+
+			if (!this.#connection.status()) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.bridgeUnavailable,
+					"Connect to the MCP server before reverting a rule",
+				);
+			}
+
+			let flushed: SyncFlushResult;
+			try {
+				flushed = await this.#flushSource.flush();
+			} catch (error) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.rpcFailed,
+					`Pending rule changes could not be sent to the leader: ${String(error)}`,
+				);
+			}
+			if (!flushed.ok) {
+				throw new UserControlError(
+					flushErrorCode(flushed.reason),
+					`Pending rule changes could not be sent to the leader: ${flushed.message}`,
+				);
+			}
+
+			const request = RpcRequestSchema.safeParse({
+				protocolVersion: PROTOCOL_VERSION,
+				operation: "revert_rule",
+				params:
+					params.version === undefined
+						? { id: params.ruleId }
+						: { id: params.ruleId, version: params.version },
+			});
+			if (!request.success) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.internalError,
+					"The revert request could not be built",
+				);
+			}
+
+			let response: Awaited<ReturnType<RpcFetch>>;
+			try {
+				response = await this.#rpcFetch(this.#rpcUrl, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(request.data),
+				});
+			} catch (error) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.rpcUnavailable,
+					`The leader RPC endpoint could not be reached: ${String(error)}`,
+				);
+			}
+
+			let raw: unknown;
+			try {
+				raw = await response.json();
+			} catch {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.invalidRpcResponse,
+					`The leader returned an unreadable RPC response (HTTP ${response.status})`,
+				);
+			}
+
+			const parsed = RpcResponseSchema.safeParse(raw);
+			if (!parsed.success) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.invalidRpcResponse,
+					`The leader returned an invalid RPC response (HTTP ${response.status})`,
+				);
+			}
+
+			if (!parsed.data.ok) {
+				const { code, message } = parsed.data.error;
+				throw new UserControlError(
+					revertErrorCode(code),
+					message.length === 0
+						? `The leader rejected the revert request (${code})`
+						: message,
+				);
+			}
+
+			return { operation: "revert_rule", ruleId: params.ruleId };
 		});
 	}
 

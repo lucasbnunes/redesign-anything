@@ -324,6 +324,98 @@ describe("SyncController tombstones", () => {
 	});
 });
 
+describe("SyncController flush", () => {
+	async function connect(env: Environment): Promise<void> {
+		await env.startAndOpen();
+		env.harness.latest().receive(summariesMessage([]));
+		await env.flush();
+	}
+
+	it("uploads pending local changes before resolving", async () => {
+		const env = setup([makeRule()]);
+		await connect(env);
+
+		const edited = makeRule({
+			css: "body { color: pending; }",
+			version: 2,
+			updatedAt: BASE_TIME + 300,
+		});
+		// Stage the write without delivering the change event, as when a
+		// user-control write and a flush race on the same turn.
+		env.chrome.data.rules = [edited];
+		expect(env.harness.latest().messagesOfType("rule-update")).toHaveLength(0);
+
+		await expect(env.controller.flush()).resolves.toEqual({ ok: true });
+
+		const uploads = env.harness.latest().messagesOfType("rule-update");
+		expect(uploads).toHaveLength(1);
+		expect(uploads[0]?.rule).toEqual(edited);
+
+		// A second flush has nothing left to send.
+		await expect(env.controller.flush()).resolves.toEqual({ ok: true });
+		expect(env.harness.latest().messagesOfType("rule-update")).toHaveLength(1);
+		env.controller.stop();
+	});
+
+	it("retries an upload a send failure left pending", async () => {
+		const env = setup([makeRule()]);
+		await connect(env);
+
+		const edited = makeRule({
+			css: "body { color: retry; }",
+			version: 2,
+			updatedAt: BASE_TIME + 400,
+		});
+		env.chrome.data.rules = [edited];
+
+		// The socket claims to be open but rejects the frame.
+		env.harness.latest().readyState = 0;
+		await expect(env.controller.flush()).resolves.toMatchObject({
+			ok: false,
+			reason: "send_failed",
+		});
+
+		env.harness.latest().readyState = 1;
+		await expect(env.controller.flush()).resolves.toEqual({ ok: true });
+
+		const uploads = env.harness.latest().messagesOfType("rule-update");
+		expect(uploads).toHaveLength(1);
+		expect(uploads[0]?.rule).toEqual(edited);
+		env.controller.stop();
+	});
+
+	it("resolves immediately when no local change is pending", async () => {
+		const env = setup([makeRule()]);
+		await connect(env);
+
+		await expect(env.controller.flush()).resolves.toEqual({ ok: true });
+		expect(env.harness.latest().messagesOfType("rule-update")).toHaveLength(0);
+		expect(env.chrome.writes).toHaveLength(0);
+		env.controller.stop();
+	});
+
+	it("reports a disconnect instead of sending when offline", async () => {
+		const env = setup([makeRule()]);
+		await env.controller.start();
+
+		await expect(env.controller.flush()).resolves.toMatchObject({
+			ok: false,
+			reason: "disconnected",
+		});
+		expect(env.harness.latest().sent).toHaveLength(0);
+
+		await connect(env);
+		env.harness.latest().serverClose();
+
+		await expect(env.controller.flush()).resolves.toMatchObject({
+			ok: false,
+			reason: "disconnected",
+		});
+		expect(env.harness.latest().messagesOfType("rule-update")).toHaveLength(0);
+		env.controller.stop();
+	});
+});
+
 describe("SyncController validation and storage", () => {
 	it("rejects malformed messages without touching rule state", async () => {
 		const local = makeRule();

@@ -33,6 +33,36 @@
 		}
 		.hidden-by-display { display: none; }
 		.hidden-by-visibility { visibility: hidden; }
+
+		/* Hostile page rules for the Slice 4 floating control. The widget
+		   lives in an open shadow root and resets its host inline, so these
+		   declarations must lose against the host's own inline important
+		   styles. A verification run compares the computed host style with
+		   the untouched baseline to prove isolation. */
+		[data-redesign-anything-floating-toggle] {
+			position: static !important;
+			display: none !important;
+			visibility: hidden !important;
+			z-index: 0 !important;
+			opacity: 0.01 !important;
+			transform: scale(0.1) !important;
+			margin: 400px !important;
+		}
+
+		/* Full-viewport obstruction used only while a run adds
+		   `isolation-active` to the body. It shares the widget's maximum
+		   z-index and is declared earlier, so the later widget host must
+		   still win hit testing. */
+		#isolation-overlay {
+			display: none;
+			position: fixed;
+			inset: 0;
+			z-index: 2147483647;
+			background: rgba(10, 90, 200, 0.5);
+		}
+		body.isolation-active #isolation-overlay { display: block; }
+
+		.route-target { display: inline-block; margin-right: 12px; }
 	</style>
 </head>
 <body>
@@ -122,8 +152,27 @@
 		     inspect_dom must stop at the 200-node bound and set truncated. -->
 		<section id="node-cap" aria-label="Node cap"></section>
 
+		<!-- Same-document route targets for floating-control visibility. The
+		     hash routes are ordinary same-document navigations; the push
+		     buttons additionally exercise the PopStateEvent path. A
+		     verification run opens `page.html#/` and seeds a rule whose URL
+		     pattern only matches `page.html#/rules`. -->
+		<section id="route-targets" aria-label="Route targets">
+			<p>
+				Route: <span id="route-state" data-route-state></span>
+				<a id="route-rules" class="route-target" href="#/rules">Hash route #/rules</a>
+				<a id="route-home" class="route-target" href="#/">Hash route #/</a>
+				<button id="route-push-rules" type="button">SPA push #/rules</button>
+				<button id="route-push-home" type="button">SPA push #/</button>
+			</p>
+		</section>
+
 		<!-- Optional widget capture hook target: a page-side stand-in for the Slice 4 widget. -->
 		<div id="widget-hook-target" aria-label="Fixture widget hook">widget-hook: idle</div>
+
+		<!-- Full-viewport obstruction, shown only while the body carries
+		     `isolation-active` (see the stylesheet above). -->
+		<div id="isolation-overlay" aria-hidden="true">isolation-overlay</div>
 	</main>
 
 	<aside id="landmark-aside" aria-label="Fixture aside">Aside content</aside>
@@ -185,6 +234,199 @@
 				if (target) target.textContent = "widget-hook: captured end";
 				hook.log.push({ event: "end", at: Math.round(performance.now()) });
 			});
+
+			// -----------------------------------------------------------------
+			// Same-document route helpers.
+			// -----------------------------------------------------------------
+			const routeState = document.getElementById("route-state");
+			const renderRoute = () => {
+				if (routeState) routeState.textContent = location.hash || "(none)";
+			};
+			renderRoute();
+			window.addEventListener("hashchange", renderRoute);
+			window.addEventListener("popstate", renderRoute);
+
+			const pushRoute = (hash) => {
+				history.pushState(null, "", hash);
+				// pushState is silent; SPA routers announce the change this way.
+				window.dispatchEvent(new PopStateEvent("popstate"));
+				renderRoute();
+			};
+			document.getElementById("route-push-rules")?.addEventListener("click", () => {
+				pushRoute("#/rules");
+			});
+			document.getElementById("route-push-home")?.addEventListener("click", () => {
+				pushRoute("#/");
+			});
+
+			// -----------------------------------------------------------------
+			// Independent floating-control probe.
+			//
+			// This probe pierces the widget's open shadow root directly
+			// (`host.shadowRoot`), never through the widget's own modules, so a
+			// verification run can read the real controls and geometry without
+			// trusting page fixtures or extension-internal state. It also keeps
+			// an attribute log that records the synchronous capture hide and the
+			// restoration performed by the capture hook.
+			// -----------------------------------------------------------------
+			const widgetLog = [];
+			window.__verifyFloatingToggleLog = widgetLog;
+
+			const recordWidgetState = (event) => {
+				const host = document.querySelector("[data-redesign-anything-floating-toggle]");
+				widgetLog.push({
+					event,
+					at: Math.round(performance.now()),
+					present: host !== null,
+					captureHidden: host ? host.getAttribute("data-capture-hidden") : null,
+					inlineVisibility: host ? host.style.getPropertyValue("visibility") : null,
+					computedVisibility: host ? getComputedStyle(host).visibility : null,
+					controls: host && host.shadowRoot
+						? [...host.shadowRoot.querySelectorAll("button")].map((button) =>
+								(button.getAttribute("aria-label") || button.textContent || "").trim(),
+							)
+						: [],
+				});
+				if (widgetLog.length > 40) widgetLog.shift();
+			};
+
+			new MutationObserver((records) => {
+				for (const mutation of records) {
+					if (mutation.type === "attributes") {
+						recordWidgetState("capture-visibility");
+					} else {
+						for (const node of mutation.addedNodes) {
+							if (
+								node instanceof Element &&
+								node.hasAttribute("data-redesign-anything-floating-toggle")
+							) {
+								recordWidgetState("host-added");
+							}
+						}
+						for (const node of mutation.removedNodes) {
+							if (
+								node instanceof Element &&
+								node.hasAttribute("data-redesign-anything-floating-toggle")
+							) {
+								recordWidgetState("host-removed");
+							}
+						}
+					}
+				}
+			}).observe(document.body, {
+				subtree: true,
+				childList: true,
+				attributes: true,
+				attributeFilter: ["data-capture-hidden", "data-corner", "data-collapsed"],
+			});
+
+			window.__verifyFloatingToggleProbe = () => {
+				const hosts = [
+					...document.querySelectorAll("[data-redesign-anything-floating-toggle]"),
+				];
+				const host = hosts[0] ?? null;
+				const base = {
+					url: location.href,
+					hostCount: hosts.length,
+					present: host !== null,
+					pageRules: document.styleSheets.length,
+				};
+				if (!host) {
+					return {
+						...base,
+						shadowRootOpen: false,
+						controls: [],
+						alert: null,
+						log: widgetLog.slice(-12),
+					};
+				}
+
+				const root = host.shadowRoot;
+				const shadowStyleLength = root
+					? [...root.querySelectorAll("style")].reduce(
+							(total, style) => total + (style.textContent || "").length,
+							0,
+						)
+					: 0;
+				const controls = root
+					? [...root.querySelectorAll("button")].map((button) => ({
+							name: (button.getAttribute("aria-label") || button.textContent || "").trim(),
+							text: (button.textContent || "").trim(),
+							disabled: button.disabled,
+						}))
+					: [];
+				const rect = host.getBoundingClientRect();
+				const computed = getComputedStyle(host);
+				const surface = root ? root.querySelector(".surface") : null;
+				const surfaceRect = surface ? surface.getBoundingClientRect() : null;
+				const point = surfaceRect
+					? {
+							x: surfaceRect.left + surfaceRect.width / 2,
+							y: surfaceRect.top + surfaceRect.height / 2,
+						}
+					: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+				const hitHost = document.elementFromPoint(point.x, point.y);
+				const hitInner = root ? root.elementFromPoint(point.x, point.y) : null;
+
+				return {
+					...base,
+					shadowRootOpen: root !== null,
+					shadowStyleLength,
+					host: {
+						rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+						inline: {
+							position: host.style.getPropertyValue("position"),
+							display: host.style.getPropertyValue("display"),
+							zIndex: host.style.getPropertyValue("z-index"),
+							visibility: host.style.getPropertyValue("visibility"),
+						},
+						computed: {
+							position: computed.position,
+							display: computed.display,
+							zIndex: computed.zIndex,
+							visibility: computed.visibility,
+							opacity: computed.opacity,
+							transform: computed.transform,
+							margin: computed.margin,
+						},
+						attributes: {
+							corner: host.getAttribute("data-corner"),
+							collapsed: host.getAttribute("data-collapsed"),
+							dragging: host.getAttribute("data-dragging"),
+							captureHidden: host.getAttribute("data-capture-hidden"),
+						},
+					},
+					surface: surfaceRect
+						? {
+								rect: {
+									x: surfaceRect.x,
+									y: surfaceRect.y,
+									width: surfaceRect.width,
+									height: surfaceRect.height,
+								},
+								paused: surface.getAttribute("data-paused"),
+								pending: surface.getAttribute("data-pending"),
+								dragging: surface.getAttribute("data-dragging"),
+							}
+						: null,
+					controls,
+					alert: root
+						? (root.querySelector('[role="alert"]')?.textContent ?? null)
+						: null,
+					hitTest: {
+						point,
+						hostIsTop: hitHost === host,
+						hitTag: hitHost ? hitHost.tagName : null,
+						innerTag: hitInner ? hitInner.tagName : null,
+						innerName: hitInner
+							? (hitInner.getAttribute("aria-label") ||
+								(hitInner.textContent || "").trim().slice(0, 40))
+							: null,
+					},
+					viewport: { width: innerWidth, height: innerHeight },
+					log: widgetLog.slice(-12),
+				};
+			};
 		})();
 	</script>
 </body>

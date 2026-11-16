@@ -19,6 +19,9 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Page state is read through `scripts/drive-extension.mjs probe` (style tags, computed color of `[data-probe]`, the zero-FOUC cache) — never by trusting a tool's return value alone.
 - `scripts/drive-extension.mjs tabs` maps numeric Chrome `tabId` values (used by the MCP browser tools) to string CDP target ids (used by `--target`). Never mix the two; open fixture tabs with distinct query strings when the mapping must be deterministic.
 - `scripts/drive-extension.mjs screenshot` is a direct CDP page capture. It is a reference image only and does not prove the MCP `capture_screenshot` tool.
+- Floating-control and Popup checks use the role-based CDP helpers: `widget` (Shadow DOM probe), `ax` (accessibility snapshot), `click`/`drag` (real `Input.dispatchMouseEvent` at a role/name locator), `popup` (real `chrome.action.openPopup()` plus dynamic target discovery by extension ID), `extension-target` (Popup or Side Panel discovery), and `close`. Use `eval --expression-file <path>` for multi-line JavaScript on Windows.
+- A failed surface check must stay failed: `popup` and `extension-target` report typed errors (`unsupported_browser`, `popup_open_failed`, `popup_target_not_found`, `surface_target_not_found`). Never substitute an extension HTML tab for the toolbar Popup.
+- Record evidence by prefix under `../evidence/<runId>/`: `widget-`, `ax-`, `click-`, `drag-`, `popup-`, `tabs-`, `storage-`, `disk-`, `probe-`, and PNG names such as `popup-connected.png`.
 - The disk store is the second read-only view of every rule claim: `rules.json`, `styles/`, and `history/` under the data dir.
 - Replace `<RULE_ID>` placeholders in payload files with the id returned by `upsert_rule`.
 - Wait 1–2 s after a rule operation before probing; sync is fast but not instantaneous, and after a leader restart the extension needs reloads to wake and reconnect.
@@ -51,4 +54,4 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Live sync and hot reload](./live-sync-hot-reload.md) — server-driven changes reaching open pages without reloads, plus external `.css` edits.
 - [Leader follower failover](./leader-follower-failover.md) — multi-process MCP sessions, forwarding, and leader takeover.
 - [Page inspection and screenshots](./page-inspection-and-screenshots.md) — `list_tabs`, scoped `inspect_dom`, computed styles and geometry, and quota-gated PNG capture with temporary tab activation and redesign suppression.
-- [Extension popup and side panel](./extension-popup-sidepanel.md) — the toolbar popup and side panel UI (currently unimplemented scaffold; not verifiable yet).
+- [Extension popup and side panel](./extension-popup-sidepanel.md) — the floating page control (pause/resume, drag, collapse, isolation, route and capture behavior) and the real toolbar Popup (status, reconnect, origin and per-rule switches, Side Panel opening); the Side Panel manager itself is future Slice 5 work.

@@ -1,0 +1,7 @@
+{
+	"name": "Fixture route rule",
+	"urlPattern": "http://localhost:43121/page.html#/rules",
+	"patternType": "prefix",
+	"css": "html body #route-state[data-route-state] { color: rgb(0, 96, 0) !important; }",
+	"summary": "verification route-scoped seed"
+}

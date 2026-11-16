@@ -30,9 +30,9 @@
 
 ## 6. Create, edit, delete, and live preview editor
 
-- [ ] 6.1 Implement the create/edit form (name, URL pattern, pattern type, CSS, optional priority/enabled) with pre-commit validation feedback and `upsert_rule` commits that re-read latest storage; verify App tests cover valid creation, invalid-pattern and missing-field rejection without bridge calls, metadata-only vs CSS saves, and the external-change notice when storage updates the edited rule.
-- [ ] 6.2 Implement the CSS editor preview lifecycle: debounced (~200 ms) `cssPreviews` writes with `baseVersion` from the current baseline, Save that commits via `upsert_rule` then removes the preview entry, Discard that removes it, and cleanup on editor close/`pagehide`; verify App tests assert preview writes carry the base version, Save order (commit then remove), Discard/remove paths, and that typing never calls a rule-mutation operation.
-- [ ] 6.3 Implement the delete confirmation flow calling `delete_rule` only after explicit confirmation; verify App tests cover confirm → tombstone commit and list removal, cancel → no bridge call, and error display on failure.
+- [x] 6.1 Implement the create/edit form (name, URL pattern, pattern type, CSS, optional priority/enabled) with pre-commit validation feedback and `upsert_rule` commits that re-read latest storage; verify App tests cover valid creation, invalid-pattern and missing-field rejection without bridge calls, metadata-only vs CSS saves, and the external-change notice when storage updates the edited rule.
+- [x] 6.2 Implement the CSS editor preview lifecycle: debounced (~200 ms) `cssPreviews` writes with `baseVersion` from the current baseline, Save that commits via `upsert_rule` then removes the preview entry, Discard that removes it, and cleanup on editor close/`pagehide`; verify App tests assert preview writes carry the base version, Save order (commit then remove), Discard/remove paths, and that typing never calls a rule-mutation operation.
+- [x] 6.3 Implement the delete confirmation flow calling `delete_rule` only after explicit confirmation; verify App tests cover confirm → tombstone commit and list removal, cancel → no bridge call, and error display on failure.
 
 ## 7. Revision history and rollback UI
 

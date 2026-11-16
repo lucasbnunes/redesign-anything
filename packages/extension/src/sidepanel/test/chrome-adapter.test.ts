@@ -241,6 +241,88 @@ describe("side panel subscriptions", () => {
 	});
 });
 
+describe("preview writes", () => {
+	const PREVIEW_CSS = "body { color: blue; }";
+
+	it("writes one entry and preserves every other entry", async () => {
+		const chrome = new FakeSidePanelChrome({
+			tab: { id: 7, active: true, url: URL },
+			data: {
+				[CSS_PREVIEWS_STORAGE_KEY]: {
+					"rule-b": { css: "body { color: red; }", baseVersion: 2 },
+				},
+			},
+		});
+		const adapter = adapterFor(chrome);
+
+		await adapter.writePreview("rule-a", {
+			css: PREVIEW_CSS,
+			baseVersion: 3,
+		});
+
+		expect(chrome.data[CSS_PREVIEWS_STORAGE_KEY]).toEqual({
+			"rule-b": { css: "body { color: red; }", baseVersion: 2 },
+			"rule-a": { css: PREVIEW_CSS, baseVersion: 3 },
+		});
+		// Rule records are never part of a preview write.
+		expect(chrome.writes).toHaveLength(1);
+	});
+
+	it("keeps concurrent writes from losing an entry", async () => {
+		const chrome = new FakeSidePanelChrome({
+			tab: { id: 7, active: true, url: URL },
+			data: { [CSS_PREVIEWS_STORAGE_KEY]: {} },
+		});
+		const adapter = adapterFor(chrome);
+
+		await Promise.all([
+			adapter.writePreview("rule-a", { css: PREVIEW_CSS, baseVersion: 1 }),
+			adapter.writePreview("rule-b", { css: PREVIEW_CSS, baseVersion: 1 }),
+		]);
+
+		expect(chrome.data[CSS_PREVIEWS_STORAGE_KEY]).toEqual({
+			"rule-a": { css: PREVIEW_CSS, baseVersion: 1 },
+			"rule-b": { css: PREVIEW_CSS, baseVersion: 1 },
+		});
+	});
+
+	it("removes one entry and skips the write when nothing matches", async () => {
+		const chrome = new FakeSidePanelChrome({
+			tab: { id: 7, active: true, url: URL },
+			data: {
+				[CSS_PREVIEWS_STORAGE_KEY]: {
+					"rule-a": { css: PREVIEW_CSS, baseVersion: 1 },
+					"rule-b": { css: PREVIEW_CSS, baseVersion: 1 },
+				},
+			},
+		});
+		const adapter = adapterFor(chrome);
+
+		await adapter.removePreview("rule-a");
+		expect(chrome.data[CSS_PREVIEWS_STORAGE_KEY]).toEqual({
+			"rule-b": { css: PREVIEW_CSS, baseVersion: 1 },
+		});
+
+		const writes = chrome.writes.length;
+		await adapter.removePreview("rule-a");
+		expect(chrome.writes).toHaveLength(writes);
+	});
+
+	it("surfaces a rejected preview write", async () => {
+		const chrome = new FakeSidePanelChrome({
+			tab: { id: 7, active: true, url: URL },
+			setError: "Storage is unavailable",
+		});
+
+		await expect(
+			adapterFor(chrome).writePreview("rule-a", {
+				css: PREVIEW_CSS,
+				baseVersion: 1,
+			}),
+		).rejects.toThrow("Storage is unavailable");
+	});
+});
+
 describe("preview cleanup", () => {
 	it("clears every stored preview when the panel loads", async () => {
 		const chrome = new FakeSidePanelChrome({

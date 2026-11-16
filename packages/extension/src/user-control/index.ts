@@ -72,5 +72,6 @@ export {
 } from "./contract";
 export type { UserControlErrorCode } from "./errors";
 export { USER_CONTROL_ERROR_CODES } from "./errors";
+export { isPatternValid } from "./pattern";
 export type { RpcFetch, RpcFetchResponse } from "./rpc";
 export { LEADER_RPC_URL, systemRpcFetch } from "./rpc";

@@ -48,7 +48,16 @@ const bridge = createUserControlClient({
 // A killed panel cannot run its own cleanup, so every load discards the
 // previous session's previews. The preview record is ephemeral; losing it can
 // only restore committed CSS.
-void adapter.clearPreviews().catch(() => undefined);
+const discardPreviews = (): void => {
+	void adapter.clearPreviews().catch(() => undefined);
+};
+
+discardPreviews();
+
+// A closed panel takes its draft preview with it. This is best-effort: a
+// killed panel skips the event, which is why the next load clears the record
+// again.
+globalThis.addEventListener?.("pagehide", discardPreviews);
 
 createRoot(rootElement).render(
 	<StrictMode>

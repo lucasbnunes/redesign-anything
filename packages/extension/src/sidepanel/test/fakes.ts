@@ -11,7 +11,10 @@ import {
 	type UserControlClient,
 	type UserControlResponse,
 } from "../../user-control";
-import { USER_CONTROL_ERROR_CODES } from "../../user-control/contract";
+import {
+	type UpsertRuleParams,
+	USER_CONTROL_ERROR_CODES,
+} from "../../user-control/contract";
 import type {
 	SidePanelChromeLike,
 	SidePanelChromeSnapshot,
@@ -204,7 +207,7 @@ export class FakeUserControlBridge implements UserControlClient {
 		ruleId: string,
 		enabled: boolean,
 	) => Promise<UserControlResponse>;
-	upsertHandler: (params: unknown) => Promise<UserControlResponse>;
+	upsertHandler: (params: UpsertRuleParams) => Promise<UserControlResponse>;
 	deleteHandler: (ruleId: string) => Promise<UserControlResponse>;
 	revertHandler: (params: unknown) => Promise<UserControlResponse>;
 
@@ -256,7 +259,7 @@ export class FakeUserControlBridge implements UserControlClient {
 		return this.ruleHandler(ruleId, enabled);
 	}
 
-	upsertRule(params: unknown): Promise<UserControlResponse> {
+	upsertRule(params: UpsertRuleParams): Promise<UserControlResponse> {
 		this.calls.upserts.push(params);
 		return this.upsertHandler(params);
 	}
@@ -384,6 +387,26 @@ export function setRuleEnabledResponse(
 		requestId: "test-request",
 		ok: true,
 		result: { operation: "set_rule_enabled", ruleId, enabled, changed },
+	};
+}
+
+/** A successful rule create or update reply. */
+export function upsertRuleResponse(rule: StyleRule): UserControlResponse {
+	return {
+		type: USER_CONTROL_RESPONSE_TYPE,
+		requestId: "test-request",
+		ok: true,
+		result: { operation: "upsert_rule", rule },
+	};
+}
+
+/** A successful rule tombstone reply. */
+export function deleteRuleResponse(rule: StyleRule): UserControlResponse {
+	return {
+		type: USER_CONTROL_RESPONSE_TYPE,
+		requestId: "test-request",
+		ok: true,
+		result: { operation: "delete_rule", rule },
 	};
 }
 

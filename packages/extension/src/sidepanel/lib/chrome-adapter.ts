@@ -8,7 +8,11 @@
  * and component tests run against in-memory fakes instead of the real `chrome`
  * namespace.
  */
-import type { CssPreviewsRecord, StyleRule } from "@redesign-anything/shared";
+import type {
+	CssPreviewEntry,
+	CssPreviewsRecord,
+	StyleRule,
+} from "@redesign-anything/shared";
 import {
 	CssPreviewsRecordSchema,
 	StyleRuleSchema,
@@ -139,6 +143,10 @@ export interface SidePanelChromeAdapter {
 	read(): Promise<SidePanelChromeSnapshot>;
 	/** Subscribe to the events that invalidate a snapshot; returns cleanup. */
 	subscribe(listener: () => void): () => void;
+	/** Write one ephemeral preview entry, preserving every other entry. */
+	writePreview(ruleId: string, entry: CssPreviewEntry): Promise<void>;
+	/** Remove one ephemeral preview entry; a missing entry is a no-op. */
+	removePreview(ruleId: string): Promise<void>;
 	/** Remove every ephemeral preview; called once per panel load. */
 	clearPreviews(): Promise<void>;
 }
@@ -244,6 +252,34 @@ export function createSidePanelChromeAdapter(
 ): SidePanelChromeAdapter {
 	const { chrome } = options;
 
+	/**
+	 * Serialize read-modify-write turns on the preview record.
+	 *
+	 * One editor writes one entry at a time, but a debounced write and an
+	 * explicit removal can overlap; the queue keeps a late read from
+	 * resurrecting an entry another turn already removed.
+	 */
+	let previewTurn: Promise<void> = Promise.resolve();
+
+	function updatePreviews(
+		update: (record: CssPreviewsRecord) => CssPreviewsRecord | null,
+	): Promise<void> {
+		const turn = previewTurn.then(async () => {
+			const stored = await chrome.storage.local.get([CSS_PREVIEWS_STORAGE_KEY]);
+			const current = parseSidePanelCssPreviews(
+				isRecord(stored) ? stored[CSS_PREVIEWS_STORAGE_KEY] : undefined,
+			);
+			const next = update({ ...current });
+			if (next === null) {
+				return;
+			}
+			await chrome.storage.local.set({ [CSS_PREVIEWS_STORAGE_KEY]: next });
+		});
+		// A failed turn must not block the next one; the caller still sees it.
+		previewTurn = turn.catch(() => undefined);
+		return turn;
+	}
+
 	return {
 		async read(): Promise<SidePanelChromeSnapshot> {
 			const [tabs, stored] = await Promise.all([
@@ -320,6 +356,20 @@ export function createSidePanelChromeAdapter(
 				activated?.removeListener?.(onActivated);
 				updated?.removeListener?.(onUpdated);
 			};
+		},
+
+		async writePreview(ruleId: string, entry: CssPreviewEntry): Promise<void> {
+			await updatePreviews((record) => ({ ...record, [ruleId]: entry }));
+		},
+
+		async removePreview(ruleId: string): Promise<void> {
+			await updatePreviews((record) => {
+				if (!(ruleId in record)) {
+					return null;
+				}
+				const { [ruleId]: _removed, ...rest } = record;
+				return rest;
+			});
 		},
 
 		async clearPreviews(): Promise<void> {

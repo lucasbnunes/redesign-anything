@@ -526,6 +526,32 @@ describe("SyncController validation and storage", () => {
 		expect(env.harness.latest().messagesOfType("rule-update")).toHaveLength(0);
 		env.controller.stop();
 	});
+
+	it("ignores a storage change to the preview key and uploads no rule", async () => {
+		const local = makeRule();
+		const env = setup([local]);
+		await env.startAndOpen();
+		env.harness.latest().receive(summariesMessage([]));
+		await env.flush();
+
+		const writesBefore = env.chrome.writes.length;
+		env.chrome.setExternal({
+			cssPreviews: {
+				"rule-a": { css: "body { color: preview; }", baseVersion: 1 },
+			},
+		});
+		await env.flush();
+
+		expect(env.harness.latest().messagesOfType("rule-update")).toHaveLength(0);
+		// The controller itself wrote nothing; only the external fake write exists.
+		expect(env.chrome.writes).toHaveLength(writesBefore + 1);
+		expect(storedRules(env.chrome)).toEqual([local]);
+		expect(
+			(env.chrome.data.cssPreviews as Record<string, { css: string }>)["rule-a"]
+				?.css,
+		).toBe("body { color: preview; }");
+		env.controller.stop();
+	});
 });
 
 describe("SyncController keep-alive and reconnect", () => {

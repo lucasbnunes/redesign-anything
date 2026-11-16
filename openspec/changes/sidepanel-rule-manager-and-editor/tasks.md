@@ -19,8 +19,8 @@
 
 ## 4. Content preview overlay
 
-- [ ] 4.1 Extend content `startup.ts` to watch and read the `cssPreviews` key alongside `rules`/`pausedOrigins`, validate entries with the shared schema (skipping corrupt ones), and apply the overlay in reconciliation: an eligible rule's style element uses preview CSS only when `baseVersion === rule.version`, at the same cascade position; verify content unit tests cover overlay application, ineligible rules (disabled/tombstoned/non-matching/paused origin), preview update and removal without reload, and the stale-version guard.
-- [ ] 4.2 Keep previews out of the startup cache and synchronization: cache writes receive committed rules only and `SyncController` continues watching only `rules`; verify tests assert the cache contains committed CSS while a preview is active, a simulated reload restores committed CSS, and a storage change to `cssPreviews` triggers no rule upload.
+- [x] 4.1 Extend content `startup.ts` to watch and read the `cssPreviews` key alongside `rules`/`pausedOrigins`, validate entries with the shared schema (skipping corrupt ones), and apply the overlay in reconciliation: an eligible rule's style element uses preview CSS only when `baseVersion === rule.version`, at the same cascade position; verify content unit tests cover overlay application, ineligible rules (disabled/tombstoned/non-matching/paused origin), preview update and removal without reload, and the stale-version guard.
+- [x] 4.2 Keep previews out of the startup cache and synchronization: cache writes receive committed rules only and `SyncController` continues watching only `rules`; verify tests assert the cache contains committed CSS while a preview is active, a simulated reload restores committed CSS, and a storage change to `cssPreviews` triggers no rule upload.
 
 ## 5. Side Panel app foundation and rule list
 

@@ -1,5 +1,9 @@
-import type { StyleRule } from "@redesign-anything/shared";
-import { StyleRuleSchema, selectActiveRules } from "@redesign-anything/shared";
+import type { CssPreviewsRecord, StyleRule } from "@redesign-anything/shared";
+import {
+	CssPreviewEntrySchema,
+	StyleRuleSchema,
+	selectActiveRules,
+} from "@redesign-anything/shared";
 import {
 	type CacheScope,
 	type CacheStorage,
@@ -32,6 +36,9 @@ export const RULES_STORAGE_KEY = "rules";
 
 /** The extension-storage key that holds paused origins. */
 export const PAUSED_ORIGINS_STORAGE_KEY = "pausedOrigins";
+
+/** The extension-storage key that holds ephemeral CSS previews. */
+export const CSS_PREVIEWS_STORAGE_KEY = "cssPreviews";
 
 /** A single `chrome.storage.onChanged` record. */
 export interface StorageChange {
@@ -193,6 +200,51 @@ export function parsePausedOrigins(value: unknown): string[] {
 }
 
 /**
+ * Validate stored preview entries individually.
+ *
+ * Preview entries are ephemeral drafts, so one corrupt entry must not discard
+ * valid previews for other rules. Each entry is checked with the shared schema
+ * and failures are skipped.
+ */
+export function parseStoredCssPreviews(value: unknown): CssPreviewsRecord {
+	if (!isRecord(value)) {
+		return {};
+	}
+
+	const previews: CssPreviewsRecord = {};
+	for (const [ruleId, candidate] of Object.entries(value)) {
+		const parsed = CssPreviewEntrySchema.safeParse(candidate);
+		if (parsed.success) {
+			previews[ruleId] = parsed.data;
+		}
+	}
+
+	return previews;
+}
+
+/**
+ * Replace committed CSS with the preview CSS of each eligible rule.
+ *
+ * A preview applies only while the rule version it was written against is
+ * still the stored version, so a stale draft can never mask a newer committed
+ * rule. The input order is preserved, which keeps every style element in its
+ * normal cascade position, and every un-previewed rule is returned unchanged.
+ */
+export function overlayCssPreviews(
+	rules: readonly StyleRule[],
+	previews: CssPreviewsRecord,
+): StyleRule[] {
+	return rules.map((rule) => {
+		const preview = previews[rule.id];
+		if (preview === undefined || preview.baseVersion !== rule.version) {
+			return rule;
+		}
+
+		return { ...rule, css: preview.css };
+	});
+}
+
+/**
  * Start the content script.
  *
  * Startup order is fixed:
@@ -280,6 +332,11 @@ export function startContentScript(
 	 * always answers the request that created it. A successful commit
 	 * refreshes the origin cache on a best-effort basis without changing
 	 * extension storage.
+	 *
+	 * The committed rules produce the cascade; eligible ephemeral previews
+	 * only replace the CSS of their own rule inside that cascade. The cache
+	 * write below receives the committed rules, so a preview can never become
+	 * the startup state of a later document.
 	 */
 	const reconcileFrom = async (
 		token: ReconciliationToken,
@@ -294,6 +351,7 @@ export function startContentScript(
 			const response = await chromeStorage.local.get([
 				RULES_STORAGE_KEY,
 				PAUSED_ORIGINS_STORAGE_KEY,
+				CSS_PREVIEWS_STORAGE_KEY,
 			]);
 			data = isRecord(response) ? response : {};
 		} catch {
@@ -303,10 +361,12 @@ export function startContentScript(
 
 		const allRules = parseStoredRules(data[RULES_STORAGE_KEY]);
 		const pausedOrigins = parsePausedOrigins(data[PAUSED_ORIGINS_STORAGE_KEY]);
+		const cssPreviews = parseStoredCssPreviews(data[CSS_PREVIEWS_STORAGE_KEY]);
 		const paused = pausedOrigins.includes(requestLocation.origin);
 		const matchingRules = paused ? [] : selectActiveRules(allRules, token.url);
+		const appliedRules = overlayCssPreviews(matchingRules, cssPreviews);
 
-		if (!injector.commit(token, matchingRules, paused)) {
+		if (!injector.commit(token, appliedRules, paused)) {
 			return;
 		}
 
@@ -354,7 +414,8 @@ export function startContentScript(
 		}
 		if (
 			!(RULES_STORAGE_KEY in changes) &&
-			!(PAUSED_ORIGINS_STORAGE_KEY in changes)
+			!(PAUSED_ORIGINS_STORAGE_KEY in changes) &&
+			!(CSS_PREVIEWS_STORAGE_KEY in changes)
 		) {
 			return;
 		}

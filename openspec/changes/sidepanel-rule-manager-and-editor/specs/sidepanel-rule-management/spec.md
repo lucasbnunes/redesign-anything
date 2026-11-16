@@ -1,0 +1,166 @@
+# Spec Delta
+
+## Purpose
+
+Gives users a persistent Side Panel for managing all redesign rules directly — grouped listing with active-tab context, create/edit/enable/disable/delete controls, a live CSS editor with ephemeral preview, and revision rollback — without requiring an MCP agent session.
+
+## ADDED Requirements
+
+### Requirement: Side Panel lists all rules grouped by domain or pattern
+The Side Panel SHALL list every non-deleted stored rule, including disabled rules, grouped by the domain its URL pattern targets or by the pattern itself when no single domain applies, showing each rule's name, pattern, and enabled state.
+
+#### Scenario: Rules span several domains
+- **WHEN** stored rules target different domains and pattern types
+- **THEN** each group is labeled by its domain or pattern and every non-deleted rule appears exactly once under its group
+
+#### Scenario: Disabled and deleted rules
+- **WHEN** storage contains disabled rules and deletion tombstones
+- **THEN** disabled rules remain listed with their disabled state visible and tombstoned rules are absent
+
+### Requirement: Active-tab matching rules are highlighted
+The Side Panel SHALL resolve the active tab in the last-focused normal browser window, highlight the rules matching that tab's URL, and update the highlight while the panel stays open as the active tab or its URL changes.
+
+#### Scenario: Matching rules exist for the active tab
+- **WHEN** the active tab is an HTTP(S) page and stored rules match its URL
+- **THEN** those rules are visibly distinguished from non-matching rules
+
+#### Scenario: Active tab changes while the panel is open
+- **WHEN** the user selects another tab or the active tab navigates
+- **THEN** the highlight follows the new active-tab URL without reopening the panel
+
+#### Scenario: Active tab is restricted or missing
+- **WHEN** no active tab exists in a normal window or its URL is not HTTP(S)
+- **THEN** no rules are highlighted and the panel explains that page context is unavailable while rule management remains usable
+
+### Requirement: Open panel state follows storage changes
+While open, the Side Panel SHALL refresh its rule list, editor baseline, and revision history after relevant extension-storage changes so agent or other-extension updates appear without reopening the panel.
+
+#### Scenario: Agent changes a listed rule
+- **WHEN** a synchronized update changes, deletes, or adds a rule while the panel is open
+- **THEN** the list and any open detail view reflect the new stored state
+
+### Requirement: Users can create rules
+The Side Panel SHALL provide a creation form for name, URL pattern, pattern type, and CSS with optional priority and enabled state, validate the input before committing, and create the rule locally with version 1 and initial revision metadata without requiring a server connection.
+
+#### Scenario: Valid creation
+- **WHEN** the user submits a valid name, pattern, and CSS
+- **THEN** a new rule is stored with a unique ID, version 1, and one revision entry, appears in the list, and its CSS applies to matching open pages
+
+#### Scenario: Invalid pattern or missing field
+- **WHEN** the submitted pattern is invalid for its type or a required field is empty
+- **THEN** the form shows a validation error and no rule is written to storage
+
+### Requirement: Users can edit rule fields and CSS
+The Side Panel SHALL commit edits to the selected rule only, preserving its identity and unrelated fields, advancing its version and update timestamp, and recording exactly one CSS revision when the committed CSS changed and none when it did not.
+
+#### Scenario: Save a CSS change
+- **WHEN** the user saves edited CSS that differs from the stored CSS
+- **THEN** the rule's version advances by one, one revision entry is appended, and matching open pages use the new CSS without a reload
+
+#### Scenario: Save a metadata-only change
+- **WHEN** the user saves changed name, pattern, or priority with unchanged CSS
+- **THEN** the version and timestamp advance without adding a CSS revision
+
+#### Scenario: Stored rule changed during editing
+- **WHEN** another actor updates the selected rule before the edit commits
+- **THEN** the commit applies to the latest stored record and does not restore stale copies of unrelated rules
+
+### Requirement: Users can enable, disable, and delete rules
+The Side Panel SHALL provide per-rule enable/disable switches that change only the enabled value and synchronization metadata, and a delete action that asks for confirmation and then records a deletion tombstone instead of discarding the record.
+
+#### Scenario: Disable a rule
+- **WHEN** the user switches an enabled rule off
+- **THEN** its CSS is removed from affected open pages, its version and timestamp advance, and no CSS revision is added
+
+#### Scenario: Confirm a deletion
+- **WHEN** the user confirms deletion of a rule
+- **THEN** the rule receives a deletion tombstone with advancing version and timestamp, disappears from the list and from open pages, and remains available for synchronization
+
+#### Scenario: Cancel a deletion
+- **WHEN** the user dismisses the deletion confirmation
+- **THEN** the rule and its stored state remain unchanged
+
+### Requirement: Local rule mutations work offline and synchronize later
+Create, edit, enable/disable, and delete commits SHALL succeed against local extension storage without a leader connection and SHALL remain available for reconciliation so a connected or later leader receives them.
+
+#### Scenario: Edit while offline
+- **WHEN** the user saves a rule change with no leader connection
+- **THEN** the validated local change takes effect immediately on open pages
+
+#### Scenario: Leader returns after offline edits
+- **WHEN** the extension reconnects after offline mutations
+- **THEN** handshake reconciliation transfers the newer local records to the leader without losing the edits
+
+### Requirement: CSS editor previews typing without committing
+While the user edits a rule's CSS, the Side Panel SHALL publish an ephemeral preview of the draft CSS that matching open pages apply in place of the committed CSS, without changing the stored rule, its version, or its revision history.
+
+#### Scenario: Typing updates the page
+- **WHEN** the user types CSS in the editor for a rule matching an open page
+- **THEN** the page shows the draft CSS while the stored rule version and revisions remain unchanged
+
+#### Scenario: Preview is scoped to the edited rule
+- **WHEN** a preview is active for one rule
+- **THEN** other rules' injected CSS and pages not matched by the edited rule are unaffected
+
+### Requirement: Save commits the preview and discard restores committed CSS
+Saving the editor SHALL commit the previewed CSS as one new rule version with one revision and remove the preview; discarding SHALL remove the preview and restore the committed CSS on open pages.
+
+#### Scenario: Save the draft
+- **WHEN** the user saves the editor
+- **THEN** the committed rule contains the draft CSS with one new version and revision, the preview is removed, and pages keep showing the same CSS from the committed rule
+
+#### Scenario: Discard the draft
+- **WHEN** the user discards the editor changes
+- **THEN** the preview is removed and open pages return to the committed CSS without a reload
+
+#### Scenario: Editing ends without saving
+- **WHEN** the user closes the editor or the panel with an unsaved preview
+- **THEN** the preview is removed and committed CSS applies again
+
+### Requirement: Revision history is visible for each rule
+The Side Panel SHALL show the selected rule's stored revision history, up to the 20 most recent entries with version, timestamp, and optional summary, newest first, regardless of connection state.
+
+#### Scenario: Rule with history
+- **WHEN** the user opens a rule that has revision entries
+- **THEN** the history control lists those entries newest first with their versions and summaries
+
+#### Scenario: Rule without history or offline
+- **WHEN** the selected rule has no revision entries or no leader is connected
+- **THEN** the history control shows an empty state or the metadata-only list respectively, without failing
+
+### Requirement: Rollback requires a leader connection
+The Side Panel SHALL enable revision revert and Undo only while the extension has an open leader connection, and SHALL otherwise disable both actions with an explicit message that rollback needs the server while keeping history metadata visible.
+
+#### Scenario: Offline rollback attempt
+- **WHEN** no leader is connected and the user views a rule's history
+- **THEN** revert and Undo are disabled and the panel explains that rollback requires a server connection
+
+#### Scenario: Connection restored
+- **WHEN** the leader connection becomes available while the panel is open
+- **THEN** revert and Undo become usable without reopening the panel
+
+### Requirement: Revert restores a historical snapshot as a new version
+Selecting a revision to revert, or activating Undo without a selection, SHALL request the leader to restore that snapshot — or the immediately preceding available revision for Undo — as a new rule version, and the restored CSS SHALL reach open pages through normal synchronization.
+
+#### Scenario: Revert to a selected version
+- **WHEN** the connected user reverts to an available historical version
+- **THEN** the leader restores that CSS as a new monotonic version with a revision entry and open matching pages show the restored CSS without a reload
+
+#### Scenario: Undo without a selection
+- **WHEN** the connected user activates Undo and a preceding CSS revision exists
+- **THEN** the immediately preceding available snapshot becomes active as a new version
+
+#### Scenario: Revert fails
+- **WHEN** the leader rejects the request because the revision is unavailable or the request cannot be delivered
+- **THEN** the panel surfaces the error and the local rule, version, and history remain unchanged
+
+### Requirement: Unavailable and failure states are explicit
+The Side Panel SHALL show explicit loading, empty, and error states, bound displayed error messages, and keep rule management usable when page context is unavailable; a failed action SHALL NOT leave storage partially modified.
+
+#### Scenario: No rules exist
+- **WHEN** storage contains no non-deleted rules
+- **THEN** the panel shows an empty state with the creation action available
+
+#### Scenario: Background request fails
+- **WHEN** a rule mutation request fails or the background does not respond
+- **THEN** the panel shows a bounded error message, the list keeps reflecting committed storage, and the user can retry the action

@@ -1,0 +1,302 @@
+import { describe, expect, it } from "vitest";
+import {
+	HttpOriginSchema,
+	isHttpOrigin,
+	isUserControlMessage,
+	parseUserControlRequest,
+	recoverUserControlRequestId,
+	SetOriginPausedResultSchema,
+	USER_CONTROL_ERROR_CODES,
+	USER_CONTROL_MESSAGE_TYPE,
+	USER_CONTROL_RESPONSE_TYPE,
+	UserControlRequestSchema,
+	UserControlResponseSchema,
+} from "./contract";
+
+function request(
+	operation: string,
+	params: unknown,
+	overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+	return {
+		type: USER_CONTROL_MESSAGE_TYPE,
+		requestId: "request-1",
+		operation,
+		params,
+		...overrides,
+	};
+}
+
+function parseError(raw: unknown): string {
+	const parsed = parseUserControlRequest(raw);
+	expect(parsed.ok).toBe(false);
+	return parsed.ok ? "" : parsed.error.code;
+}
+
+describe("parseUserControlRequest acceptance", () => {
+	it("accepts a connection-status query", () => {
+		const parsed = parseUserControlRequest(request("connection_status", {}));
+		expect(parsed.ok).toBe(true);
+		if (!parsed.ok) {
+			return;
+		}
+		expect(parsed.request.operation).toBe("connection_status");
+		expect(parsed.request.requestId).toBe("request-1");
+	});
+
+	it("accepts an immediate reconnect request", () => {
+		const parsed = parseUserControlRequest(request("reconnect", {}));
+		expect(parsed.ok).toBe(true);
+		if (!parsed.ok) {
+			return;
+		}
+		expect(parsed.request.operation).toBe("reconnect");
+	});
+
+	it("accepts origin pause and resume requests", () => {
+		const paused = parseUserControlRequest(
+			request("set_origin_paused", {
+				origin: "https://example.test",
+				paused: true,
+			}),
+		);
+		expect(paused.ok).toBe(true);
+		if (paused.ok && paused.request.operation === "set_origin_paused") {
+			expect(paused.request.params).toEqual({
+				origin: "https://example.test",
+				paused: true,
+			});
+		}
+
+		const resumed = parseUserControlRequest(
+			request("set_origin_paused", {
+				origin: "http://localhost:3000",
+				paused: false,
+			}),
+		);
+		expect(resumed.ok).toBe(true);
+	});
+
+	it("accepts a rule enablement request", () => {
+		const parsed = parseUserControlRequest(
+			request("set_rule_enabled", { ruleId: "rule-a", enabled: false }),
+		);
+		expect(parsed.ok).toBe(true);
+		if (parsed.ok && parsed.request.operation === "set_rule_enabled") {
+			expect(parsed.request.params).toEqual({
+				ruleId: "rule-a",
+				enabled: false,
+			});
+		}
+	});
+
+	it("agrees with the exported request union for a valid request", () => {
+		const raw = request("set_origin_paused", {
+			origin: "https://example.test",
+			paused: true,
+		});
+		expect(UserControlRequestSchema.safeParse(raw).success).toBe(true);
+		expect(parseUserControlRequest(raw).ok).toBe(true);
+		expect(
+			UserControlRequestSchema.safeParse(request("unknown", {})).success,
+		).toBe(false);
+	});
+});
+
+describe("parseUserControlRequest rejection", () => {
+	it("rejects malformed envelopes", () => {
+		const malformed: unknown[] = [
+			null,
+			"connection_status",
+			[],
+			{},
+			request("connection_status", {}, { type: "other" }),
+			request("connection_status", {}, { requestId: "" }),
+			request("connection_status", {}, { requestId: "x".repeat(129) }),
+			request("connection_status", {}, { extra: true }),
+		];
+		for (const raw of malformed) {
+			expect(parseError(raw)).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
+		}
+	});
+
+	it("rejects malformed parameters", () => {
+		expect(parseError(request("connection_status", { unexpected: true }))).toBe(
+			USER_CONTROL_ERROR_CODES.invalidRequest,
+		);
+		expect(parseError(request("reconnect", undefined))).toBe(
+			USER_CONTROL_ERROR_CODES.invalidRequest,
+		);
+		expect(
+			parseError(
+				request("set_origin_paused", {
+					origin: "https://example.test",
+					paused: "yes",
+				}),
+			),
+		).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
+		expect(
+			parseError(request("set_rule_enabled", { ruleId: "rule-a", enabled: 1 })),
+		).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
+	});
+
+	it("rejects unknown operations distinctly", () => {
+		expect(parseError(request("pause_everything", {}))).toBe(
+			USER_CONTROL_ERROR_CODES.unsupportedOperation,
+		);
+	});
+
+	it("rejects unsupported origins distinctly", () => {
+		const origins = [
+			"",
+			"https://example.test/",
+			"https://example.test/path",
+			"https://example.test:443",
+			"ftp://example.test",
+			"chrome-extension://abcdef",
+			"file:///tmp/page.html",
+			"not a url",
+			"   ",
+		];
+		for (const origin of origins) {
+			expect(
+				parseError(request("set_origin_paused", { origin, paused: true })),
+			).toBe(USER_CONTROL_ERROR_CODES.unsupportedOrigin);
+		}
+	});
+
+	it("rejects missing and invalid rule IDs distinctly", () => {
+		const invalid: unknown[] = ["", 7, null, "x".repeat(513)];
+		for (const ruleId of invalid) {
+			expect(
+				parseError(request("set_rule_enabled", { ruleId, enabled: true })),
+			).toBe(USER_CONTROL_ERROR_CODES.invalidRuleId);
+		}
+	});
+
+	it("recovers a useful request ID or reports an unusable one", () => {
+		expect(recoverUserControlRequestId({ requestId: "request-9" })).toBe(
+			"request-9",
+		);
+		expect(recoverUserControlRequestId({ requestId: 9 })).toBe("");
+		expect(recoverUserControlRequestId(null)).toBe("");
+	});
+});
+
+describe("HTTP origin validation", () => {
+	it("accepts canonical HTTP(S) origins only", () => {
+		expect(isHttpOrigin("https://example.test")).toBe(true);
+		expect(isHttpOrigin("http://localhost:3000")).toBe(true);
+		expect(isHttpOrigin("http://127.0.0.1:8080")).toBe(true);
+		expect(HttpOriginSchema.safeParse("https://sub.example.test").success).toBe(
+			true,
+		);
+
+		expect(isHttpOrigin("https://example.test/")).toBe(false);
+		expect(HttpOriginSchema.safeParse("wss://example.test").success).toBe(
+			false,
+		);
+	});
+});
+
+describe("user-control response validation", () => {
+	it("accepts bounded successes and failures", () => {
+		expect(
+			UserControlResponseSchema.safeParse({
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "request-1",
+				ok: true,
+				result: { operation: "connection_status", connected: true },
+			}).success,
+		).toBe(true);
+
+		expect(
+			UserControlResponseSchema.safeParse({
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "request-1",
+				ok: false,
+				error: {
+					code: USER_CONTROL_ERROR_CODES.senderRejected,
+					message: "The origin does not match the sender tab",
+				},
+			}).success,
+		).toBe(true);
+
+		// An unrecoverable request ID is reported with an empty correlation.
+		expect(
+			UserControlResponseSchema.safeParse({
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "",
+				ok: false,
+				error: {
+					code: USER_CONTROL_ERROR_CODES.invalidRequest,
+					message: "The user-control request is not valid",
+				},
+			}).success,
+		).toBe(true);
+	});
+
+	it("rejects invalid response shapes", () => {
+		const invalid: unknown[] = [
+			null,
+			{
+				type: "other",
+				requestId: "r",
+				ok: true,
+				result: { operation: "reconnect", connected: false },
+			},
+			{
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "r",
+				ok: true,
+				result: { operation: "unknown", connected: false },
+			},
+			{
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "r",
+				ok: true,
+				error: { code: "x", message: "y" },
+			},
+			{
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "r",
+				ok: false,
+			},
+			{
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "r",
+				ok: false,
+				error: { code: "", message: "y" },
+			},
+			{
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "r",
+				ok: false,
+				error: { code: "invalid_request", message: "x".repeat(501) },
+			},
+		];
+		for (const raw of invalid) {
+			expect(UserControlResponseSchema.safeParse(raw).success).toBe(false);
+		}
+	});
+
+	it("rejects a result whose operation does not match its payload", () => {
+		expect(
+			SetOriginPausedResultSchema.safeParse({
+				operation: "set_origin_paused",
+				origin: "https://example.test/path",
+				paused: true,
+				changed: true,
+			}).success,
+		).toBe(false);
+	});
+
+	it("claims only its own message type", () => {
+		expect(isUserControlMessage(request("reconnect", {}))).toBe(true);
+		expect(
+			isUserControlMessage({ type: "redesign-anything:content-request" }),
+		).toBe(false);
+		expect(isUserControlMessage(null)).toBe(false);
+		expect(isUserControlMessage("text")).toBe(false);
+	});
+});

@@ -45,6 +45,7 @@ export interface AlarmsApiLike {
 
 /** The `chrome.runtime` surface used for wake triggers. */
 export interface RuntimeApiLike {
+	id?: string;
 	onStartup?: ListenerEventLike<[]>;
 	onInstalled?: ListenerEventLike<[unknown]>;
 	onMessage?: ListenerEventLike<

@@ -1,22 +1,373 @@
-import crxLogo from "@/assets/crx.svg";
-import reactLogo from "@/assets/react.svg";
-import viteLogo from "@/assets/vite.svg";
-import HelloWorld from "@/components/HelloWorld";
-import "./App.css";
+/**
+ * Side Panel rule manager interface.
+ *
+ * The component is a presentation layer only: the state controller reads the
+ * active tab and storage, and the user-control bridge performs every mutation.
+ * No optimistic write exists here; a switch stays disabled until the
+ * background response is committed and the snapshot is read again.
+ */
+import { Button } from "@heroui/react/button";
+import { Chip } from "@heroui/react/chip";
+import { Spinner } from "@heroui/react/spinner";
+import { Switch } from "@heroui/react/switch";
+import type { StyleRule } from "@redesign-anything/shared";
+import {
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import type { UserControlClient, UserControlResponse } from "../user-control";
+import type { SidePanelChromeAdapter } from "./lib/chrome-adapter";
+import {
+	boundSidePanelMessage,
+	SidePanelStateController,
+} from "./lib/sidepanel-state";
 
-export default function App() {
+/** The default status poll interval while the panel is open. */
+export const DEFAULT_STATUS_POLL_INTERVAL_MS = 1_500;
+
+/** The exact badge text for an open leader socket. */
+export const CONNECTED_LABEL = "Connected";
+
+/** The exact badge text for every other connection state. */
+export const OFFLINE_LABEL = "Offline — Local Mode";
+
+/** The accessible name of the rule creation affordance. */
+export const NEW_RULE_LABEL = "New rule";
+
+/** The accessible name of the list error retry action. */
+export const RETRY_LABEL = "Retry loading rules";
+
+/** One in-flight action. Only its own controls are disabled. */
+type PendingAction =
+	| { kind: "rule"; ruleId: string }
+	| { kind: "retry" }
+	| null;
+
+/** Props for {@link App}. */
+export interface AppProps {
+	bridge: UserControlClient;
+	adapter: Pick<SidePanelChromeAdapter, "read" | "subscribe">;
+	statusPollIntervalMs?: number;
+	/**
+	 * Opens the rule form.
+	 *
+	 * The create form belongs to the editor slice; until it supplies this
+	 * handler the affordance stays visible but disabled.
+	 */
+	onCreateRule?: () => void;
+}
+
+function isSuccessful(
+	response: UserControlResponse,
+): response is Extract<UserControlResponse, { ok: true }> {
+	return response.ok;
+}
+
+/** The accessible name of one rule's enablement switch. */
+export function ruleSwitchLabel(name: string, urlPattern: string): string {
+	return `Enable ${name.trim() === "" ? urlPattern : name}`;
+}
+
+/** The visible name of a rule, falling back to its pattern. */
+export function ruleDisplayName(rule: StyleRule): string {
+	return rule.name.trim() === "" ? "Untitled rule" : rule.name;
+}
+
+export default function App({
+	bridge,
+	adapter,
+	statusPollIntervalMs = DEFAULT_STATUS_POLL_INTERVAL_MS,
+	onCreateRule,
+}: AppProps) {
+	const [controller] = useState(
+		() => new SidePanelStateController({ adapter }),
+	);
+	const snapshot = useSyncExternalStore(
+		controller.subscribe,
+		controller.getSnapshot,
+		controller.getSnapshot,
+	);
+
+	const [connected, setConnected] = useState<boolean | null>(null);
+	const [statusError, setStatusError] = useState<string | null>(null);
+	const [actionError, setActionError] = useState<string | null>(null);
+	const [pending, setPending] = useState<PendingAction>(null);
+
+	const statusGeneration = useRef(0);
+	const alive = useRef(true);
+
+	useEffect(() => {
+		alive.current = true;
+		controller.start();
+		return () => {
+			alive.current = false;
+			controller.dispose();
+		};
+	}, [controller]);
+
+	/**
+	 * Ask the background for its confirmed connection state.
+	 *
+	 * Overlapping polls are ordered by generation so a slower earlier reply
+	 * cannot overwrite a newer one. A failed query keeps the last confirmed
+	 * state and surfaces a bounded error instead of inventing a status.
+	 */
+	const queryConnection = useCallback(async (): Promise<void> => {
+		const generation = ++statusGeneration.current;
+		const response = await bridge.connectionStatus();
+		if (!alive.current || generation !== statusGeneration.current) {
+			return;
+		}
+
+		if (
+			isSuccessful(response) &&
+			response.result.operation === "connection_status"
+		) {
+			setConnected(response.result.connected);
+			setStatusError(null);
+			return;
+		}
+
+		setStatusError(
+			boundSidePanelMessage(
+				isSuccessful(response)
+					? "The background returned an unexpected connection status"
+					: response.error.message,
+			),
+		);
+	}, [bridge]);
+
+	useEffect(() => {
+		void queryConnection();
+		const timer = setInterval(() => {
+			void queryConnection();
+		}, statusPollIntervalMs);
+		return () => {
+			clearInterval(timer);
+		};
+	}, [queryConnection, statusPollIntervalMs]);
+
+	const handleRuleChange = useCallback(
+		async (ruleId: string, enabled: boolean): Promise<void> => {
+			setPending({ kind: "rule", ruleId });
+			setActionError(null);
+			try {
+				const response = await bridge.setRuleEnabled(ruleId, enabled);
+				if (!isSuccessful(response)) {
+					setActionError(boundSidePanelMessage(response.error.message));
+				} else if (response.result.operation !== "set_rule_enabled") {
+					setActionError("The background returned an unexpected rule result");
+				}
+			} finally {
+				// The committed value is read back from storage, never assumed.
+				await controller.refresh();
+				if (alive.current) {
+					setPending(null);
+				}
+			}
+		},
+		[bridge, controller],
+	);
+
+	const handleRetry = useCallback((): void => {
+		setPending({ kind: "retry" });
+		setActionError(null);
+		void controller.refresh().finally(() => {
+			if (alive.current) {
+				setPending(null);
+			}
+		});
+	}, [controller]);
+
+	const errorMessage =
+		actionError ??
+		statusError ??
+		(snapshot.status === "error" ? snapshot.message : null);
+	const ruleCount =
+		snapshot.status === "ready"
+			? snapshot.groups.reduce((total, group) => total + group.rules.length, 0)
+			: 0;
+
 	return (
-		<div>
-			<a href="https://vite.dev" target="_blank" rel="noreferrer">
-				<img src={viteLogo} className="logo" alt="Vite logo" />
-			</a>
-			<a href="https://reactjs.org/" target="_blank" rel="noreferrer">
-				<img src={reactLogo} className="logo react" alt="React logo" />
-			</a>
-			<a href="https://crxjs.dev/vite-plugin" target="_blank" rel="noreferrer">
-				<img src={crxLogo} className="logo crx" alt="crx logo" />
-			</a>
-			<HelloWorld msg="Vite + React + CRXJS" />
-		</div>
+		<main className="flex min-h-screen w-full flex-col gap-4 bg-white p-4 text-sm text-slate-900">
+			<header className="flex items-center justify-between gap-3">
+				<div className="min-w-0">
+					<h1 className="text-base font-semibold">Redesign Anything</h1>
+					<p className="text-xs text-slate-500">Rule manager</p>
+				</div>
+				{connected === null ? (
+					<span className="text-xs text-slate-500" role="status">
+						Checking connection…
+					</span>
+				) : (
+					<Chip
+						role="status"
+						aria-live="polite"
+						size="sm"
+						variant="soft"
+						color={connected ? "success" : "warning"}
+					>
+						{connected ? CONNECTED_LABEL : OFFLINE_LABEL}
+					</Chip>
+				)}
+			</header>
+
+			{errorMessage !== null ? (
+				<div className="flex flex-col gap-2">
+					<p
+						role="alert"
+						className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-800"
+					>
+						{errorMessage}
+					</p>
+					{snapshot.status === "error" ? (
+						<Button
+							size="sm"
+							variant="secondary"
+							aria-label={RETRY_LABEL}
+							isDisabled={pending?.kind === "retry"}
+							onPress={handleRetry}
+						>
+							{pending?.kind === "retry" ? "Retrying…" : "Retry"}
+						</Button>
+					) : null}
+				</div>
+			) : null}
+
+			<div className="flex items-center justify-between gap-3">
+				<Button
+					size="sm"
+					variant="primary"
+					aria-label={NEW_RULE_LABEL}
+					isDisabled={onCreateRule === undefined}
+					onPress={() => onCreateRule?.()}
+				>
+					{NEW_RULE_LABEL}
+				</Button>
+				{snapshot.status === "ready" ? (
+					<span className="text-xs text-slate-500">
+						{ruleCount} {ruleCount === 1 ? "rule" : "rules"}
+					</span>
+				) : null}
+			</div>
+
+			{snapshot.status === "loading" ? (
+				<p className="flex items-center gap-2 text-slate-600" role="status">
+					<Spinner size="sm" aria-hidden="true" />
+					Loading rules…
+				</p>
+			) : null}
+
+			{snapshot.status === "ready" ? (
+				<>
+					{snapshot.tab.kind === "eligible" ? (
+						<p className="text-xs text-slate-600">
+							Highlighted rules match{" "}
+							<span className="break-all font-mono">
+								{snapshot.tab.tab.origin}
+							</span>
+							.
+						</p>
+					) : (
+						<p className="text-xs text-slate-600" role="status">
+							This page cannot be controlled, so no rule is highlighted. Rule
+							management stays available.
+						</p>
+					)}
+
+					{snapshot.groups.length === 0 ? (
+						<p className="text-slate-600">
+							No rules yet. Create a rule to get started.
+						</p>
+					) : (
+						<div className="flex flex-col gap-4">
+							{snapshot.groups.map((group, index) => {
+								const headingId = `sidepanel-group-${index}`;
+								return (
+									<section
+										key={group.key}
+										aria-labelledby={headingId}
+										className="flex flex-col gap-2"
+										aria-busy={pending?.kind === "rule" ? true : undefined}
+									>
+										<h2
+											id={headingId}
+											className="break-all text-sm font-semibold"
+										>
+											{group.label}
+										</h2>
+										<ul className="flex flex-col gap-2">
+											{group.rules.map((rule) => {
+												const matching = snapshot.highlightedRuleIds.includes(
+													rule.id,
+												);
+												return (
+													<li
+														key={rule.id}
+														data-matching={matching ? "true" : undefined}
+														aria-current={matching ? "true" : undefined}
+														className={
+															matching
+																? "flex items-center justify-between gap-3 rounded-md border border-slate-900 bg-slate-50 px-3 py-2"
+																: "flex items-center justify-between gap-3 rounded-md border border-slate-200 px-3 py-2"
+														}
+													>
+														<div className="min-w-0">
+															<p className="truncate font-medium">
+																{ruleDisplayName(rule)}
+															</p>
+															<p className="break-all font-mono text-xs text-slate-600">
+																{rule.urlPattern}
+															</p>
+															<p className="text-xs text-slate-500">
+																{rule.enabled ? "Enabled" : "Disabled"}
+															</p>
+															{matching ? (
+																<Chip size="sm" variant="soft">
+																	Matches this page
+																</Chip>
+															) : null}
+														</div>
+														<Switch
+															size="sm"
+															aria-label={ruleSwitchLabel(
+																rule.name,
+																rule.urlPattern,
+															)}
+															isSelected={rule.enabled}
+															isDisabled={
+																pending?.kind === "rule" &&
+																pending.ruleId === rule.id
+															}
+															onChange={(selected: boolean) =>
+																void handleRuleChange(rule.id, selected)
+															}
+														>
+															<Switch.Content>
+																<Switch.Control>
+																	<Switch.Thumb />
+																</Switch.Control>
+																<span className="sr-only">
+																	{rule.enabled
+																		? "Disable rule"
+																		: "Enable rule"}
+																</span>
+															</Switch.Content>
+														</Switch>
+													</li>
+												);
+											})}
+										</ul>
+									</section>
+								);
+							})}
+						</div>
+					)}
+				</>
+			) : null}
+		</main>
 	);
 }

@@ -8,6 +8,7 @@
  * {@link UserControlResponse}.
  */
 import {
+	type UpsertRuleParams,
 	USER_CONTROL_ERROR_CODES,
 	USER_CONTROL_MESSAGE_TYPE,
 	USER_CONTROL_RESPONSE_TYPE,
@@ -46,6 +47,10 @@ export interface UserControlClient {
 		ruleId: string,
 		enabled: boolean,
 	): Promise<UserControlResponse>;
+	/** Create a rule, or update the one with the matching ID. */
+	upsertRule(params: UpsertRuleParams): Promise<UserControlResponse>;
+	/** Tombstone one stored rule and keep its record for synchronization. */
+	deleteRule(ruleId: string): Promise<UserControlResponse>;
 }
 
 let fallbackSequence = 0;
@@ -140,6 +145,24 @@ class BridgeClient implements UserControlClient {
 			requestId: this.#createRequestId(),
 			operation: "set_rule_enabled",
 			params: { ruleId, enabled },
+		});
+	}
+
+	upsertRule(params: UpsertRuleParams): Promise<UserControlResponse> {
+		return this.request({
+			type: USER_CONTROL_MESSAGE_TYPE,
+			requestId: this.#createRequestId(),
+			operation: "upsert_rule",
+			params,
+		});
+	}
+
+	deleteRule(ruleId: string): Promise<UserControlResponse> {
+		return this.request({
+			type: USER_CONTROL_MESSAGE_TYPE,
+			requestId: this.#createRequestId(),
+			operation: "delete_rule",
+			params: { ruleId },
 		});
 	}
 

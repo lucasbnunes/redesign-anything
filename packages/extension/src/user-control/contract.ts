@@ -11,6 +11,7 @@
  * a known operation, and strict parameters. Every response is a bounded
  * success or a bounded structured error.
  */
+import { PatternTypeSchema, StyleRuleSchema } from "@redesign-anything/shared";
 import { z } from "zod";
 import { USER_CONTROL_ERROR_CODES } from "./errors";
 
@@ -38,6 +39,8 @@ export const USER_CONTROL_OPERATIONS = [
 	"reconnect",
 	"set_origin_paused",
 	"set_rule_enabled",
+	"upsert_rule",
+	"delete_rule",
 ] as const;
 
 export type UserControlOperation = (typeof USER_CONTROL_OPERATIONS)[number];
@@ -100,6 +103,36 @@ export const SetRuleEnabledParamsSchema = z
 
 export type SetRuleEnabledParams = z.infer<typeof SetRuleEnabledParamsSchema>;
 
+/**
+ * Parameters for `upsert_rule`.
+ *
+ * The shape mirrors the server's `upsert_rule` tool parameters so one form can
+ * target either replica. Omitted fields keep their stored value on update and
+ * take the server defaults on create.
+ */
+export const UpsertRuleParamsSchema = z
+	.object({
+		id: UserControlRuleIdSchema.optional(),
+		name: z.string(),
+		urlPattern: z.string().min(1),
+		patternType: PatternTypeSchema.optional(),
+		css: z.string(),
+		enabled: z.boolean().optional(),
+		priority: z.number().optional(),
+	})
+	.strict();
+
+export type UpsertRuleParams = z.infer<typeof UpsertRuleParamsSchema>;
+
+/** Parameters for `delete_rule`. */
+export const DeleteRuleParamsSchema = z
+	.object({
+		ruleId: UserControlRuleIdSchema,
+	})
+	.strict();
+
+export type DeleteRuleParams = z.infer<typeof DeleteRuleParamsSchema>;
+
 const RequestBaseSchema = z.object({
 	type: z.literal(USER_CONTROL_MESSAGE_TYPE),
 	requestId: UserControlRequestIdSchema,
@@ -129,12 +162,26 @@ export const SetRuleEnabledRequestSchema = RequestBaseSchema.extend({
 	params: SetRuleEnabledParamsSchema,
 }).strict();
 
+/** A rule create or update request. */
+export const UpsertRuleRequestSchema = RequestBaseSchema.extend({
+	operation: z.literal("upsert_rule"),
+	params: UpsertRuleParamsSchema,
+}).strict();
+
+/** A rule tombstone request. */
+export const DeleteRuleRequestSchema = RequestBaseSchema.extend({
+	operation: z.literal("delete_rule"),
+	params: DeleteRuleParamsSchema,
+}).strict();
+
 /** Every valid user-control request. */
 export const UserControlRequestSchema = z.discriminatedUnion("operation", [
 	ConnectionStatusRequestSchema,
 	ReconnectRequestSchema,
 	SetOriginPausedRequestSchema,
 	SetRuleEnabledRequestSchema,
+	UpsertRuleRequestSchema,
+	DeleteRuleRequestSchema,
 ]);
 
 export type UserControlRequest = z.infer<typeof UserControlRequestSchema>;
@@ -195,12 +242,44 @@ export const SetRuleEnabledResultSchema = z
 
 export type SetRuleEnabledResult = z.infer<typeof SetRuleEnabledResultSchema>;
 
+/**
+ * The result of a rule create or update.
+ *
+ * `rule` is the committed record exactly as stored, so the caller can adopt
+ * the generated ID and the advanced version without re-reading storage.
+ */
+export const UpsertRuleResultSchema = z
+	.object({
+		operation: z.literal("upsert_rule"),
+		rule: StyleRuleSchema,
+	})
+	.strict();
+
+export type UpsertRuleResult = z.infer<typeof UpsertRuleResultSchema>;
+
+/**
+ * The result of a rule delete.
+ *
+ * `rule` is the committed tombstone, mirroring the server's `delete_rule`
+ * result. A repeated delete returns the existing tombstone unchanged.
+ */
+export const DeleteRuleResultSchema = z
+	.object({
+		operation: z.literal("delete_rule"),
+		rule: StyleRuleSchema,
+	})
+	.strict();
+
+export type DeleteRuleResult = z.infer<typeof DeleteRuleResultSchema>;
+
 /** Every valid successful result. */
 export const UserControlResultSchema = z.discriminatedUnion("operation", [
 	ConnectionStatusResultSchema,
 	ReconnectResultSchema,
 	SetOriginPausedResultSchema,
 	SetRuleEnabledResultSchema,
+	UpsertRuleResultSchema,
+	DeleteRuleResultSchema,
 ]);
 
 export type UserControlResult = z.infer<typeof UserControlResultSchema>;
@@ -356,6 +435,56 @@ export function parseUserControlRequest(raw: unknown): UserControlParseResult {
 				return parseFailure(
 					USER_CONTROL_ERROR_CODES.invalidRequest,
 					"The set_rule_enabled parameters are not valid",
+				);
+			}
+			return {
+				ok: true,
+				request: {
+					type: USER_CONTROL_MESSAGE_TYPE,
+					requestId,
+					operation,
+					params: parsed.data,
+				},
+			};
+		}
+		case "upsert_rule": {
+			const parsed = UpsertRuleParamsSchema.safeParse(params);
+			if (!parsed.success) {
+				const field = parsed.error.issues[0]?.path[0];
+				if (field === "id") {
+					return parseFailure(
+						USER_CONTROL_ERROR_CODES.invalidRuleId,
+						"The rule ID is not valid",
+					);
+				}
+				return parseFailure(
+					USER_CONTROL_ERROR_CODES.invalidRequest,
+					"The upsert_rule parameters are not valid",
+				);
+			}
+			return {
+				ok: true,
+				request: {
+					type: USER_CONTROL_MESSAGE_TYPE,
+					requestId,
+					operation,
+					params: parsed.data,
+				},
+			};
+		}
+		case "delete_rule": {
+			const parsed = DeleteRuleParamsSchema.safeParse(params);
+			if (!parsed.success) {
+				const field = parsed.error.issues[0]?.path[0];
+				if (field === "ruleId") {
+					return parseFailure(
+						USER_CONTROL_ERROR_CODES.invalidRuleId,
+						"The rule ID is not valid",
+					);
+				}
+				return parseFailure(
+					USER_CONTROL_ERROR_CODES.invalidRequest,
+					"The delete_rule parameters are not valid",
 				);
 			}
 			return {

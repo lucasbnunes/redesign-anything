@@ -238,6 +238,19 @@ export class FakeUserControlBridge implements UserControlClient {
 		return this.ruleHandler(ruleId, enabled);
 	}
 
+	/**
+	 * The Popup never creates or deletes rules; the side panel does. The fake
+	 * still satisfies the shared client so both surfaces use one interface.
+	 */
+	upsertRule(): Promise<UserControlResponse> {
+		return Promise.resolve(failureResponse());
+	}
+
+	/** The Popup never deletes rules; see {@link upsertRule}. */
+	deleteRule(): Promise<UserControlResponse> {
+		return Promise.resolve(failureResponse());
+	}
+
 	request(): Promise<UserControlResponse> {
 		return Promise.resolve(failureResponse());
 	}

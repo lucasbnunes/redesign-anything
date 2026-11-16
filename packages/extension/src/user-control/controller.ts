@@ -8,12 +8,23 @@
  * without blocking later queued actions.
  */
 import {
+	createRuleRevision,
+	nextRuleTimestamp,
+	normalizeCssNewlines,
+	type StyleRule,
+	withCssRevision,
+} from "@redesign-anything/shared";
+import {
+	type DeleteRuleResult,
 	HttpOriginSchema,
 	type SetOriginPausedResult,
 	type SetRuleEnabledResult,
+	type UpsertRuleParams,
+	type UpsertRuleResult,
 	UserControlRuleIdSchema,
 } from "./contract";
 import { USER_CONTROL_ERROR_CODES, UserControlError } from "./errors";
+import { isPatternValid } from "./pattern";
 import type { UserControlState, UserControlStorage } from "./storage";
 
 /** The wall clock the controller reads for monotonic timestamps. */
@@ -32,6 +43,19 @@ export const systemUserControlClock: UserControlClock = {
 export interface UserControlControllerOptions {
 	storage: UserControlStorage;
 	clock?: UserControlClock;
+	/** Override the generated rule ID source in tests. */
+	createRuleId?: () => string;
+}
+
+/** Generate a rule ID that stays unique across replicas. */
+function defaultRuleId(): string {
+	const crypto = globalThis.crypto;
+	if (typeof crypto?.randomUUID === "function") {
+		return crypto.randomUUID();
+	}
+	return `rule-${Date.now().toString(36)}-${Math.random()
+		.toString(36)
+		.slice(2, 12)}`;
 }
 
 /**
@@ -44,6 +68,7 @@ export interface UserControlControllerOptions {
 export class UserControlController {
 	readonly #storage: UserControlStorage;
 	readonly #clock: UserControlClock;
+	readonly #createRuleId: () => string;
 
 	/** Resolves when every action queued so far has settled. */
 	#tail: Promise<void> = Promise.resolve();
@@ -51,6 +76,7 @@ export class UserControlController {
 	constructor(options: UserControlControllerOptions) {
 		this.#storage = options.storage;
 		this.#clock = options.clock ?? systemUserControlClock;
+		this.#createRuleId = options.createRuleId ?? defaultRuleId;
 	}
 
 	/**
@@ -177,6 +203,164 @@ export class UserControlController {
 				changed: true,
 			};
 		});
+	}
+
+	/**
+	 * Create or update one stored rule.
+	 *
+	 * The semantics mirror the server's `upsert_rule` service so either
+	 * replica produces identical records: a missing or unknown ID creates a
+	 * rule with version 1 and one revision, a known ID preserves its identity
+	 * and every omitted field, and a tombstoned ID is rejected. Only a CSS
+	 * change adds a revision; a metadata-only update advances the version and
+	 * timestamp with no history entry.
+	 */
+	upsertRule(input: UpsertRuleParams): Promise<UpsertRuleResult> {
+		return this.#enqueue(async () => {
+			if (
+				input.id !== undefined &&
+				!UserControlRuleIdSchema.safeParse(input.id).success
+			) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.invalidRuleId,
+					"The rule ID is not valid",
+				);
+			}
+
+			const state = await this.#read();
+			const index =
+				input.id === undefined
+					? -1
+					: state.rules.findIndex((rule) => rule.id === input.id);
+			const previous = index < 0 ? undefined : state.rules[index];
+
+			if (previous !== undefined && previous.deletedAt !== undefined) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.ruleDeleted,
+					`The rule ${previous.id} is deleted`,
+				);
+			}
+
+			// Validate the effective pattern type: an update that omits the
+			// type keeps the stored one, exactly like the committed record.
+			const patternType =
+				input.patternType ?? previous?.patternType ?? "urlpattern";
+			if (!isPatternValid(patternType, input.urlPattern)) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.invalidRequest,
+					`The ${patternType} URL pattern is not valid`,
+				);
+			}
+
+			const now = this.#clock.now();
+			const css = normalizeCssNewlines(input.css);
+
+			if (previous === undefined) {
+				const updatedAt = nextRuleTimestamp(undefined, now);
+				const created: StyleRule = {
+					id: input.id ?? this.#createRuleId(),
+					name: input.name,
+					urlPattern: input.urlPattern,
+					patternType,
+					css,
+					enabled: input.enabled ?? true,
+					...(input.priority === undefined ? {} : { priority: input.priority }),
+					version: 1,
+					updatedAt,
+					revisions: [createRuleRevision(1, updatedAt)],
+				};
+				const next = [...state.rules, created];
+				await this.#writeRules(next);
+				return { operation: "upsert_rule", rule: created };
+			}
+
+			const updatedBase: StyleRule = {
+				...previous,
+				name: input.name,
+				urlPattern: input.urlPattern,
+				patternType: input.patternType ?? previous.patternType,
+				enabled: input.enabled ?? previous.enabled,
+				...(input.priority === undefined
+					? previous.priority === undefined
+						? {}
+						: { priority: previous.priority }
+					: { priority: input.priority }),
+			};
+
+			const updated =
+				css === previous.css
+					? {
+							...updatedBase,
+							version: previous.version + 1,
+							updatedAt: nextRuleTimestamp(previous, now),
+						}
+					: withCssRevision(updatedBase, css, {
+							now,
+							summary: "Updated CSS",
+						});
+
+			const next = state.rules.map((rule, position) =>
+				position === index ? updated : rule,
+			);
+			await this.#writeRules(next);
+			return { operation: "upsert_rule", rule: updated };
+		});
+	}
+
+	/**
+	 * Tombstone one stored rule and keep the record for synchronization.
+	 *
+	 * The tombstone advances the version and timestamp and carries
+	 * `deletedAt`. Deleting an already tombstoned ID succeeds without a new
+	 * version or write, matching the server's idempotent delete.
+	 */
+	deleteRule(ruleId: string): Promise<DeleteRuleResult> {
+		return this.#enqueue(async () => {
+			if (!UserControlRuleIdSchema.safeParse(ruleId).success) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.invalidRuleId,
+					"The rule ID is not valid",
+				);
+			}
+
+			const state = await this.#read();
+			const index = state.rules.findIndex((rule) => rule.id === ruleId);
+			const previous = index < 0 ? undefined : state.rules[index];
+			if (previous === undefined) {
+				throw new UserControlError(
+					USER_CONTROL_ERROR_CODES.ruleNotFound,
+					`No stored rule has the ID ${ruleId}`,
+				);
+			}
+			if (previous.deletedAt !== undefined) {
+				return { operation: "delete_rule", rule: previous };
+			}
+
+			const updatedAt = nextRuleTimestamp(previous, this.#clock.now());
+			const tombstone: StyleRule = {
+				...previous,
+				version: previous.version + 1,
+				updatedAt,
+				deletedAt: updatedAt,
+			};
+			const next = state.rules.map((rule, position) =>
+				position === index ? tombstone : rule,
+			);
+			await this.#writeRules(next);
+			return { operation: "delete_rule", rule: tombstone };
+		});
+	}
+
+	/** Write the complete rules array, converting a failure to a bounded error. */
+	async #writeRules(rules: readonly StyleRule[]): Promise<void> {
+		try {
+			await this.#storage.writeRules(rules);
+		} catch (error) {
+			throw new UserControlError(
+				USER_CONTROL_ERROR_CODES.storageFailed,
+				`The stored rules could not be written: ${String(error)}`,
+			);
+		}
 	}
 
 	/** Read the latest state, converting a storage failure to a bounded error. */

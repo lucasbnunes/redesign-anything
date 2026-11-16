@@ -9,10 +9,13 @@
  * no answer at all.
  */
 import {
+	type DeleteRuleResult,
 	parseUserControlRequest,
 	recoverUserControlRequestId,
 	type SetOriginPausedResult,
 	type SetRuleEnabledResult,
+	type UpsertRuleParams,
+	type UpsertRuleResult,
 	USER_CONTROL_RESPONSE_TYPE,
 	type UserControlRequest,
 	type UserControlResponse,
@@ -48,6 +51,8 @@ export interface UserControlMutationTarget {
 		ruleId: string,
 		enabled: boolean,
 	): Promise<SetRuleEnabledResult>;
+	upsertRule(params: UpsertRuleParams): Promise<UpsertRuleResult>;
+	deleteRule(ruleId: string): Promise<DeleteRuleResult>;
 }
 
 /** Injectable dispatcher dependencies. */
@@ -168,6 +173,10 @@ class UserControlDispatcher implements UserControlRequestHandler {
 					request.params.ruleId,
 					request.params.enabled,
 				);
+			case "upsert_rule":
+				return this.#control.upsertRule(request.params);
+			case "delete_rule":
+				return this.#control.deleteRule(request.params.ruleId);
 		}
 	}
 }

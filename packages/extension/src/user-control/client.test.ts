@@ -10,6 +10,18 @@ import {
 	type UserControlResult,
 } from "./contract";
 
+const RULE = {
+	id: "rule-a",
+	name: "Fixture",
+	urlPattern: "https://example.test/*",
+	patternType: "glob" as const,
+	css: "body { color: red; }",
+	enabled: true,
+	version: 1,
+	updatedAt: 1_700_000_000_000,
+	revisions: [{ version: 1, createdAt: 1_700_000_000_000 }],
+};
+
 function resultFor(request: UserControlRequest): UserControlResult {
 	switch (request.operation) {
 		case "connection_status":
@@ -29,6 +41,13 @@ function resultFor(request: UserControlRequest): UserControlResult {
 				ruleId: request.params.ruleId,
 				enabled: request.params.enabled,
 				changed: true,
+			};
+		case "upsert_rule":
+			return { operation: "upsert_rule", rule: RULE };
+		case "delete_rule":
+			return {
+				operation: "delete_rule",
+				rule: { ...RULE, deletedAt: RULE.updatedAt + 1 },
 			};
 	}
 }
@@ -95,12 +114,57 @@ describe("createUserControlClient", () => {
 		await bridge.reconnect();
 		await bridge.setOriginPaused("https://example.test", true);
 		await bridge.setRuleEnabled("rule-a", false);
+		await bridge.upsertRule({
+			id: "rule-a",
+			name: "Fixture",
+			urlPattern: "https://example.test/*",
+			css: "body { color: red; }",
+		});
+		await bridge.deleteRule("rule-a");
 
 		expect(harness.sent.map((request) => request.operation)).toEqual([
 			"reconnect",
 			"set_origin_paused",
 			"set_rule_enabled",
+			"upsert_rule",
+			"delete_rule",
 		]);
+		expect(harness.sent[3]?.params).toEqual({
+			id: "rule-a",
+			name: "Fixture",
+			urlPattern: "https://example.test/*",
+			css: "body { color: red; }",
+		});
+		expect(harness.sent[4]?.params).toEqual({ ruleId: "rule-a" });
+	});
+
+	it("returns the committed record for rule mutations", async () => {
+		const harness = respondingTransport((request) => ({
+			type: USER_CONTROL_RESPONSE_TYPE,
+			requestId: request.requestId,
+			ok: true,
+			result: resultFor(request),
+		}));
+		const bridge = client(harness.transport);
+
+		const upserted = await bridge.upsertRule({
+			name: "Fixture",
+			urlPattern: "https://example.test/*",
+			css: "body { color: red; }",
+		});
+		const deleted = await bridge.deleteRule("rule-a");
+
+		expect(upserted).toMatchObject({
+			ok: true,
+			result: { operation: "upsert_rule", rule: { id: "rule-a", version: 1 } },
+		});
+		expect(deleted).toMatchObject({
+			ok: true,
+			result: {
+				operation: "delete_rule",
+				rule: { id: "rule-a", deletedAt: RULE.updatedAt + 1 },
+			},
+		});
 	});
 
 	it("returns a bounded bridge_unavailable error when the transport throws", async () => {
@@ -176,6 +240,66 @@ describe("createUserControlClient", () => {
 		expect(response).toMatchObject({
 			ok: false,
 			error: { code: USER_CONTROL_ERROR_CODES.senderRejected },
+		});
+	});
+
+	it("maps rule mutation failures without rewriting their codes", async () => {
+		const codes = [
+			USER_CONTROL_ERROR_CODES.ruleNotFound,
+			USER_CONTROL_ERROR_CODES.ruleDeleted,
+			USER_CONTROL_ERROR_CODES.invalidRequest,
+		];
+		for (const code of codes) {
+			const bridge = client({
+				async sendMessage() {
+					return {
+						type: USER_CONTROL_RESPONSE_TYPE,
+						requestId: "request-1",
+						ok: false,
+						error: { code, message: "The rule could not be changed" },
+					};
+				},
+			});
+
+			await expect(
+				bridge.upsertRule({
+					name: "Fixture",
+					urlPattern: "https://example.test/*",
+					css: "",
+				}),
+			).resolves.toMatchObject({ ok: false, error: { code } });
+			await expect(bridge.deleteRule("rule-a")).resolves.toMatchObject({
+				ok: false,
+				error: { code },
+			});
+		}
+	});
+
+	it("rejects a rule mutation reply correlated to another request", async () => {
+		const bridge = client({
+			async sendMessage() {
+				return {
+					type: USER_CONTROL_RESPONSE_TYPE,
+					requestId: "request-other",
+					ok: true,
+					result: {
+						operation: "upsert_rule",
+						rule: RULE,
+					},
+				};
+			},
+		});
+
+		const response = await bridge.upsertRule({
+			name: "Fixture",
+			urlPattern: "https://example.test/*",
+			css: "",
+		});
+
+		expect(response).toMatchObject({
+			requestId: "request-1",
+			ok: false,
+			error: { code: USER_CONTROL_ERROR_CODES.invalidResponse },
 		});
 	});
 

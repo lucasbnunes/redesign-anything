@@ -90,6 +90,58 @@ describe("parseUserControlRequest acceptance", () => {
 		}
 	});
 
+	it("accepts create and update rule requests", () => {
+		const created = parseUserControlRequest(
+			request("upsert_rule", {
+				name: "Fixture",
+				urlPattern: "https://example.test/*",
+				css: "body { color: red; }",
+			}),
+		);
+		expect(created.ok).toBe(true);
+		if (created.ok && created.request.operation === "upsert_rule") {
+			expect(created.request.params).toEqual({
+				name: "Fixture",
+				urlPattern: "https://example.test/*",
+				css: "body { color: red; }",
+			});
+		}
+
+		const updated = parseUserControlRequest(
+			request("upsert_rule", {
+				id: "rule-a",
+				name: "Fixture",
+				urlPattern: "^https://example\\.test/",
+				patternType: "regex",
+				css: "",
+				enabled: false,
+				priority: 5,
+			}),
+		);
+		expect(updated.ok).toBe(true);
+		if (updated.ok && updated.request.operation === "upsert_rule") {
+			expect(updated.request.params).toEqual({
+				id: "rule-a",
+				name: "Fixture",
+				urlPattern: "^https://example\\.test/",
+				patternType: "regex",
+				css: "",
+				enabled: false,
+				priority: 5,
+			});
+		}
+	});
+
+	it("accepts a rule delete request", () => {
+		const parsed = parseUserControlRequest(
+			request("delete_rule", { ruleId: "rule-a" }),
+		);
+		expect(parsed.ok).toBe(true);
+		if (parsed.ok && parsed.request.operation === "delete_rule") {
+			expect(parsed.request.params).toEqual({ ruleId: "rule-a" });
+		}
+	});
+
 	it("agrees with the exported request union for a valid request", () => {
 		const raw = request("set_origin_paused", {
 			origin: "https://example.test",
@@ -144,6 +196,57 @@ describe("parseUserControlRequest rejection", () => {
 		expect(parseError(request("pause_everything", {}))).toBe(
 			USER_CONTROL_ERROR_CODES.unsupportedOperation,
 		);
+	});
+
+	it("rejects malformed rule create and delete parameters", () => {
+		const invalidUpserts: unknown[] = [
+			{ urlPattern: "https://example.test/*", css: "" },
+			{ name: "Fixture", urlPattern: "", css: "" },
+			{ name: "Fixture", urlPattern: "https://example.test/*", css: 7 },
+			{
+				name: "Fixture",
+				urlPattern: "https://example.test/*",
+				css: "",
+				patternType: "wildcard",
+			},
+			{
+				name: "Fixture",
+				urlPattern: "https://example.test/*",
+				css: "",
+				unexpected: true,
+			},
+		];
+		for (const params of invalidUpserts) {
+			expect(parseError(request("upsert_rule", params))).toBe(
+				USER_CONTROL_ERROR_CODES.invalidRequest,
+			);
+		}
+
+		expect(parseError(request("delete_rule", {}))).toBe(
+			USER_CONTROL_ERROR_CODES.invalidRuleId,
+		);
+		expect(parseError(request("delete_rule", { ruleId: "" }))).toBe(
+			USER_CONTROL_ERROR_CODES.invalidRuleId,
+		);
+		expect(
+			parseError(request("delete_rule", { ruleId: "rule-a", extra: true })),
+		).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
+	});
+
+	it("rejects invalid rule IDs on upsert distinctly", () => {
+		const invalid: unknown[] = ["", 7, "x".repeat(513)];
+		for (const id of invalid) {
+			expect(
+				parseError(
+					request("upsert_rule", {
+						id,
+						name: "Fixture",
+						urlPattern: "https://example.test/*",
+						css: "",
+					}),
+				),
+			).toBe(USER_CONTROL_ERROR_CODES.invalidRuleId);
+		}
 	});
 
 	it("rejects unsupported origins distinctly", () => {
@@ -287,6 +390,53 @@ describe("user-control response validation", () => {
 				origin: "https://example.test/path",
 				paused: true,
 				changed: true,
+			}).success,
+		).toBe(false);
+	});
+
+	it("accepts rule mutation results carrying a complete record", () => {
+		const rule = {
+			id: "rule-a",
+			name: "Fixture",
+			urlPattern: "https://example.test/*",
+			patternType: "glob",
+			css: "body { color: red; }",
+			enabled: true,
+			version: 2,
+			updatedAt: 1_700_000_000_000,
+			revisions: [{ version: 2, createdAt: 1_700_000_000_000 }],
+		};
+
+		expect(
+			UserControlResponseSchema.safeParse({
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "request-1",
+				ok: true,
+				result: { operation: "upsert_rule", rule },
+			}).success,
+		).toBe(true);
+		expect(
+			UserControlResponseSchema.safeParse({
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "request-1",
+				ok: true,
+				result: {
+					operation: "delete_rule",
+					rule: {
+						...rule,
+						deletedAt: 1_700_000_000_001,
+					},
+				},
+			}).success,
+		).toBe(true);
+
+		// A mutation result without its record is not a public result.
+		expect(
+			UserControlResponseSchema.safeParse({
+				type: USER_CONTROL_RESPONSE_TYPE,
+				requestId: "request-1",
+				ok: true,
+				result: { operation: "delete_rule", ruleId: "rule-a" },
 			}).success,
 		).toBe(false);
 	});

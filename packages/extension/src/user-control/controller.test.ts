@@ -40,11 +40,13 @@ function setup(
 	rules: StyleRule[],
 	pausedOrigins: string[] = [],
 	now = BASE_TIME + 10_000,
+	createRuleId?: () => string,
 ): Harness {
 	const storage = new FakeUserControlStorage({ rules, pausedOrigins });
 	const controller = new UserControlController({
 		storage,
 		clock: fixedClock(now),
+		...(createRuleId === undefined ? {} : { createRuleId }),
 	});
 	return { storage, controller };
 }
@@ -243,6 +245,361 @@ describe("UserControlController rule enablement", () => {
 			USER_CONTROL_ERROR_CODES.invalidRuleId,
 		);
 		expect(storage.writes).toHaveLength(0);
+	});
+});
+
+describe("UserControlController upsert", () => {
+	it("creates a rule with the server defaults", async () => {
+		const { storage, controller } = setup([], [], BASE_TIME, () => "rule-new");
+
+		const result = await controller.upsertRule({
+			name: "New rule",
+			urlPattern: "https://example.test/*",
+			css: "body { color: red; }",
+		});
+
+		const created = storage.state.rules[0];
+		expect(result).toEqual({ operation: "upsert_rule", rule: created });
+		expect(created).toEqual({
+			id: "rule-new",
+			name: "New rule",
+			urlPattern: "https://example.test/*",
+			patternType: "urlpattern",
+			css: "body { color: red; }",
+			enabled: true,
+			version: 1,
+			updatedAt: BASE_TIME,
+			revisions: [{ version: 1, createdAt: BASE_TIME }],
+		});
+		expect(storage.writes).toEqual([{ key: "rules" }]);
+	});
+
+	it("keeps supplied creation fields and an unknown supplied ID", async () => {
+		const { storage, controller } = setup([], [], BASE_TIME, () => "unused");
+
+		const result = await controller.upsertRule({
+			id: "caller-id",
+			name: "New rule",
+			urlPattern: "^https://example\\.test/",
+			patternType: "regex",
+			css: "body {\r\n\tcolor: red;\r\n}",
+			enabled: false,
+			priority: 7,
+		});
+
+		expect(result.rule).toMatchObject({
+			id: "caller-id",
+			patternType: "regex",
+			css: "body {\n\tcolor: red;\n}",
+			enabled: false,
+			priority: 7,
+			version: 1,
+		});
+		expect(storage.state.rules).toEqual([result.rule]);
+	});
+
+	it("updates metadata without a revision when CSS is unchanged", async () => {
+		const previous = makeRule({ priority: 3, enabled: true });
+		const { storage, controller } = setup([previous]);
+
+		const result = await controller.upsertRule({
+			id: "rule-a",
+			name: "Renamed",
+			urlPattern: "https://renamed.test/*",
+			css: previous.css,
+			priority: 3,
+		});
+
+		const stored = storage.state.rules[0];
+		expect(stored).toEqual({
+			...previous,
+			name: "Renamed",
+			urlPattern: "https://renamed.test/*",
+			version: previous.version + 1,
+			updatedAt: BASE_TIME + 10_000,
+		});
+		expect(stored?.revisions).toEqual(previous.revisions);
+		expect(result.rule).toEqual(stored);
+	});
+
+	it("adds exactly one Updated CSS revision when CSS changes", async () => {
+		const previous = makeRule();
+		const { storage, controller } = setup([previous]);
+
+		await controller.upsertRule({
+			id: "rule-a",
+			name: previous.name,
+			urlPattern: previous.urlPattern,
+			patternType: previous.patternType,
+			css: "body { color: blue; }",
+		});
+
+		const stored = storage.state.rules[0];
+		expect(stored?.version).toBe(previous.version + 1);
+		expect(stored?.updatedAt).toBe(BASE_TIME + 10_000);
+		expect(stored?.revisions).toEqual([
+			...previous.revisions,
+			{
+				version: previous.version + 1,
+				createdAt: BASE_TIME + 10_000,
+				summary: "Updated CSS",
+			},
+		]);
+		expect(stored?.css).toBe("body { color: blue; }");
+	});
+
+	it("does not treat normalized-identical CSS as a change", async () => {
+		const previous = makeRule({ css: "body {\n\tcolor: red;\n}" });
+		const { storage, controller } = setup([previous]);
+
+		await controller.upsertRule({
+			id: "rule-a",
+			name: previous.name,
+			urlPattern: previous.urlPattern,
+			css: "body {\r\n\tcolor: red;\r\n}",
+		});
+
+		expect(storage.state.rules[0]?.revisions).toEqual(previous.revisions);
+	});
+
+	it("preserves omitted fields on update", async () => {
+		const previous = makeRule({
+			patternType: "glob",
+			enabled: false,
+			priority: 4,
+		});
+		const { storage, controller } = setup([previous]);
+
+		await controller.upsertRule({
+			id: "rule-a",
+			name: "Renamed",
+			urlPattern: previous.urlPattern,
+			css: previous.css,
+		});
+
+		expect(storage.state.rules[0]).toMatchObject({
+			patternType: "glob",
+			enabled: false,
+			priority: 4,
+		});
+	});
+
+	it("trims revision history to the newest twenty entries", async () => {
+		const revisions = Array.from({ length: 20 }, (_, index) => ({
+			version: index + 1,
+			createdAt: BASE_TIME - 10_000 + index,
+		}));
+		const previous = makeRule({ version: 20, revisions });
+		const { storage, controller } = setup([previous]);
+
+		await controller.upsertRule({
+			id: "rule-a",
+			name: previous.name,
+			urlPattern: previous.urlPattern,
+			css: "body { color: blue; }",
+		});
+
+		const stored = storage.state.rules[0];
+		expect(stored?.revisions).toHaveLength(20);
+		expect(stored?.revisions[0]?.version).toBe(2);
+		expect(stored?.revisions.at(-1)).toEqual({
+			version: 21,
+			createdAt: BASE_TIME + 10_000,
+			summary: "Updated CSS",
+		});
+	});
+
+	it("rejects a tombstoned ID without writing", async () => {
+		const tombstone = makeRule({ deletedAt: BASE_TIME + 1 });
+		const { storage, controller } = setup([tombstone]);
+
+		expect(
+			await errorCode(
+				controller.upsertRule({
+					id: "rule-a",
+					name: tombstone.name,
+					urlPattern: tombstone.urlPattern,
+					css: tombstone.css,
+				}),
+			),
+		).toBe(USER_CONTROL_ERROR_CODES.ruleDeleted);
+		expect(storage.writes).toHaveLength(0);
+		expect(storage.state.rules).toEqual([tombstone]);
+	});
+
+	it("rejects an invalid pattern without writing", async () => {
+		const { storage, controller } = setup([
+			makeRule({
+				patternType: "regex",
+				urlPattern: "^https://example\\.test/",
+			}),
+		]);
+
+		expect(
+			await errorCode(
+				controller.upsertRule({
+					name: "Broken",
+					urlPattern: "https://example.test/[",
+					patternType: "regex",
+					css: "",
+				}),
+			),
+		).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
+		expect(
+			await errorCode(
+				controller.upsertRule({
+					name: "Broken",
+					urlPattern: "https://example.test/:id(",
+					patternType: "urlpattern",
+					css: "",
+				}),
+			),
+		).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
+		// An update that omits the type is validated against the stored type.
+		expect(
+			await errorCode(
+				controller.upsertRule({
+					id: "rule-a",
+					name: "Broken",
+					urlPattern: "(",
+					css: "body { color: blue; }",
+				}),
+			),
+		).toBe(USER_CONTROL_ERROR_CODES.invalidRequest);
+
+		expect(storage.writes).toHaveLength(0);
+		expect(storage.state.rules[0]?.css).toBe("body { color: red; }");
+	});
+
+	it("accepts valid patterns for every pattern type", async () => {
+		const { controller } = setup([], [], BASE_TIME, () => "rule-new");
+		const patterns = [
+			["exact", "https://example.test/page"],
+			["prefix", "https://example.test/"],
+			["glob", "https://*.test/*"],
+			["regex", "^https://example\\.test/"],
+			["urlpattern", "https://example.test/:path*"],
+		] as const;
+
+		for (const [patternType, urlPattern] of patterns) {
+			await expect(
+				controller.upsertRule({
+					name: patternType,
+					urlPattern,
+					patternType,
+					css: "",
+				}),
+			).resolves.toMatchObject({ rule: { patternType } });
+		}
+	});
+
+	it("commits to the latest record after an external update", async () => {
+		const first = makeRule();
+		const { storage, controller } = setup([first]);
+
+		// Another replica commits a newer record after the first queued action
+		// wrote, but before the second action reads.
+		storage.afterWrite = () => {
+			storage.afterWrite = null;
+			const [current] = storage.state.rules;
+			storage.state = {
+				...storage.state,
+				rules: [
+					{
+						...(current as StyleRule),
+						name: "External",
+						version: 9,
+						updatedAt: BASE_TIME + 500,
+					},
+					makeRule({ id: "rule-external", name: "Externally added" }),
+				],
+			};
+		};
+
+		const created = controller.upsertRule({
+			name: "First",
+			urlPattern: "https://first.test/*",
+			css: "",
+		});
+		const updated = controller.upsertRule({
+			id: "rule-a",
+			name: "Second",
+			urlPattern: first.urlPattern,
+			css: first.css,
+		});
+		await Promise.all([created, updated]);
+
+		expect(storage.state.rules).toHaveLength(2);
+		expect(storage.state.rules[0]).toMatchObject({
+			id: "rule-a",
+			name: "Second",
+			version: 10,
+			updatedAt: BASE_TIME + 10_000,
+		});
+	});
+});
+
+describe("UserControlController delete", () => {
+	it("stores a tombstone and keeps every unrelated record", async () => {
+		const selected = makeRule();
+		const untouched = makeRule({ id: "rule-b", name: "Other" });
+		const { storage, controller } = setup([selected, untouched]);
+
+		const result = await controller.deleteRule("rule-a");
+
+		const tombstone = {
+			...selected,
+			version: selected.version + 1,
+			updatedAt: BASE_TIME + 10_000,
+			deletedAt: BASE_TIME + 10_000,
+		};
+		expect(result).toEqual({ operation: "delete_rule", rule: tombstone });
+		expect(storage.state.rules).toEqual([tombstone, untouched]);
+		expect(storage.writes).toEqual([{ key: "rules" }]);
+	});
+
+	it("returns the existing tombstone without a second write", async () => {
+		const tombstone = makeRule({
+			version: 4,
+			updatedAt: BASE_TIME + 1,
+			deletedAt: BASE_TIME + 1,
+		});
+		const { storage, controller } = setup([tombstone]);
+
+		const result = await controller.deleteRule("rule-a");
+
+		expect(result).toEqual({ operation: "delete_rule", rule: tombstone });
+		expect(storage.writes).toHaveLength(0);
+		expect(storage.state.rules).toEqual([tombstone]);
+	});
+
+	it("rejects a missing rule without writing", async () => {
+		const { storage, controller } = setup([makeRule()]);
+
+		expect(await errorCode(controller.deleteRule("rule-x"))).toBe(
+			USER_CONTROL_ERROR_CODES.ruleNotFound,
+		);
+		expect(storage.writes).toHaveLength(0);
+	});
+
+	it("rejects an invalid rule ID without reading or writing", async () => {
+		const { storage, controller } = setup([makeRule()]);
+
+		expect(await errorCode(controller.deleteRule(""))).toBe(
+			USER_CONTROL_ERROR_CODES.invalidRuleId,
+		);
+		expect(storage.writes).toHaveLength(0);
+	});
+
+	it("advances updatedAt strictly beyond the previous value", async () => {
+		const previous = makeRule({ updatedAt: BASE_TIME + 20_000 });
+		const { storage, controller } = setup([previous], [], BASE_TIME);
+
+		await controller.deleteRule("rule-a");
+
+		const stored = storage.state.rules[0];
+		expect(stored?.updatedAt).toBe(BASE_TIME + 20_001);
+		expect(stored?.deletedAt).toBe(BASE_TIME + 20_001);
 	});
 });
 

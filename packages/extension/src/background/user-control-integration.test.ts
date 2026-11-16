@@ -414,6 +414,137 @@ describe("user-control changes through the sync path", () => {
 	});
 });
 
+describe("user-control rule mutations", () => {
+	it("creates a rule from an extension page and writes it to storage", async () => {
+		const env = setup();
+		await env.sync.start();
+
+		const response = await env.send(
+			request("upsert_rule", {
+				name: "Created",
+				urlPattern: "https://created.test/*",
+				css: "body { color: red; }",
+			}),
+			popupSender,
+		);
+
+		expect(response).toMatchObject({
+			ok: true,
+			result: {
+				operation: "upsert_rule",
+				rule: {
+					name: "Created",
+					patternType: "urlpattern",
+					enabled: true,
+					version: 1,
+					updatedAt: BASE_TIME + 5_000,
+					revisions: [{ version: 1, createdAt: BASE_TIME + 5_000 }],
+				},
+			},
+		});
+		if (!response.ok || response.result.operation !== "upsert_rule") {
+			throw new Error("The bridge did not return the committed rule");
+		}
+
+		const rules = env.chrome.data.rules as StyleRule[];
+		expect(rules).toHaveLength(2);
+		expect(rules[1]).toEqual(response.result.rule);
+		expect(env.chrome.writes).toHaveLength(1);
+		expect(Object.keys(env.chrome.writes[0] ?? {})).toEqual(["rules"]);
+
+		dispose(env);
+	});
+
+	it("deletes a rule through a tombstone and repeats idempotently", async () => {
+		const env = setup();
+		await env.sync.start();
+
+		const deleted = await env.send(
+			request("delete_rule", { ruleId: "rule-a" }),
+			popupSender,
+		);
+
+		expect(deleted).toMatchObject({
+			ok: true,
+			result: {
+				operation: "delete_rule",
+				rule: {
+					id: "rule-a",
+					version: 2,
+					updatedAt: BASE_TIME + 5_000,
+					deletedAt: BASE_TIME + 5_000,
+				},
+			},
+		});
+
+		const rules = env.chrome.data.rules as StyleRule[];
+		expect(rules).toHaveLength(1);
+		expect(rules[0]).toMatchObject({
+			id: "rule-a",
+			version: 2,
+			deletedAt: BASE_TIME + 5_000,
+		});
+		expect(env.chrome.writes).toHaveLength(1);
+
+		const repeated = await env.send(
+			request("delete_rule", { ruleId: "rule-a" }, "request-2"),
+			popupSender,
+		);
+
+		expect(repeated).toMatchObject({
+			ok: true,
+			result: { operation: "delete_rule", rule: rules[0] },
+		});
+		expect(env.chrome.writes).toHaveLength(1);
+		expect(env.chrome.data.rules).toEqual(rules);
+
+		dispose(env);
+	});
+
+	it("reports structured errors without writing storage", async () => {
+		const env = setup();
+		await env.sync.start();
+
+		const invalidPattern = await env.send(
+			request("upsert_rule", {
+				name: "Broken",
+				urlPattern: "[",
+				patternType: "regex",
+				css: "",
+			}),
+			popupSender,
+		);
+		const missing = await env.send(
+			request("delete_rule", { ruleId: "rule-missing" }, "request-2"),
+			popupSender,
+		);
+		const invalidId = await env.send(
+			request("delete_rule", { ruleId: "" }, "request-3"),
+			popupSender,
+		);
+
+		expect(invalidPattern).toMatchObject({
+			requestId: "request-1",
+			ok: false,
+			error: { code: "invalid_request" },
+		});
+		expect(missing).toMatchObject({
+			requestId: "request-2",
+			ok: false,
+			error: { code: "rule_not_found" },
+		});
+		expect(invalidId).toMatchObject({
+			requestId: "request-3",
+			ok: false,
+			error: { code: "invalid_rule_id" },
+		});
+		expect(env.chrome.writes).toHaveLength(0);
+		expect((env.chrome.data.rules as StyleRule[])[0]?.version).toBe(1);
+
+		dispose(env);
+	});
+});
+
 describe("user-control request type isolation", () => {
 	it("leaves non-bridge messages to the existing listeners", async () => {
 		const env = setup();

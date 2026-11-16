@@ -1,9 +1,11 @@
 import type { StyleRule } from "@redesign-anything/shared";
 import { describe, expect, it } from "vitest";
 import {
+	type DeleteRuleResult,
 	parseUserControlRequest,
 	type SetOriginPausedResult,
 	type SetRuleEnabledResult,
+	type UpsertRuleResult,
 	USER_CONTROL_ERROR_CODES,
 	USER_CONTROL_MESSAGE_TYPE,
 	USER_CONTROL_RESPONSE_TYPE,
@@ -200,6 +202,59 @@ describe("UserControlDispatcher mutations", () => {
 		});
 		expect(harness.storage.state.rules[0]?.enabled).toBe(false);
 	});
+
+	it("creates a rule from an extension page without a sender tab", async () => {
+		const harness = setup([]);
+
+		const response = await harness.handler.handle(
+			request("upsert_rule", {
+				name: "Created",
+				urlPattern: "https://example.test/*",
+				css: "body { color: red; }",
+			}),
+			popupSender,
+		);
+
+		expectBounded(response);
+		expect(response).toMatchObject({
+			ok: true,
+			result: {
+				operation: "upsert_rule",
+				rule: {
+					name: "Created",
+					patternType: "urlpattern",
+					enabled: true,
+					version: 1,
+				},
+			},
+		});
+		expect(harness.storage.state.rules).toHaveLength(1);
+		expect(harness.storage.writes).toEqual([{ key: "rules" }]);
+	});
+
+	it("deletes a rule and answers with its tombstone", async () => {
+		const harness = setup();
+
+		const response = await harness.handler.handle(
+			request("delete_rule", { ruleId: "rule-a" }),
+			popupSender,
+		);
+
+		expectBounded(response);
+		expect(response).toMatchObject({
+			ok: true,
+			result: {
+				operation: "delete_rule",
+				rule: {
+					id: "rule-a",
+					version: 2,
+					updatedAt: BASE_TIME + 1_000,
+					deletedAt: BASE_TIME + 1_000,
+				},
+			},
+		});
+		expect(harness.storage.state.rules[0]?.deletedAt).toBe(BASE_TIME + 1_000);
+	});
 });
 
 describe("UserControlDispatcher sender validation", () => {
@@ -340,6 +395,42 @@ describe("UserControlDispatcher failure shapes", () => {
 		});
 	});
 
+	it("answers rule mutation failures with bounded structured codes", async () => {
+		const harness = setup();
+
+		const missing = await harness.handler.handle(
+			request("delete_rule", { ruleId: "rule-missing" }),
+			popupSender,
+		);
+		const invalidPattern = await harness.handler.handle(
+			request(
+				"upsert_rule",
+				{
+					name: "Broken",
+					urlPattern: "[",
+					patternType: "regex",
+					css: "",
+				},
+				"request-2",
+			),
+			popupSender,
+		);
+
+		expectBounded(missing);
+		expect(missing).toMatchObject({
+			requestId: "request-1",
+			ok: false,
+			error: { code: USER_CONTROL_ERROR_CODES.ruleNotFound },
+		});
+		expectBounded(invalidPattern);
+		expect(invalidPattern).toMatchObject({
+			requestId: "request-2",
+			ok: false,
+			error: { code: USER_CONTROL_ERROR_CODES.invalidRequest },
+		});
+		expect(harness.storage.writes).toHaveLength(0);
+	});
+
 	it("maps an unexpected controller failure to internal_error", async () => {
 		const target: UserControlMutationTarget = {
 			async setOriginPaused(): Promise<SetOriginPausedResult> {
@@ -347,6 +438,12 @@ describe("UserControlDispatcher failure shapes", () => {
 			},
 			async setRuleEnabled(): Promise<SetRuleEnabledResult> {
 				throw "not an error";
+			},
+			async upsertRule(): Promise<UpsertRuleResult> {
+				throw new Error("boom");
+			},
+			async deleteRule(): Promise<DeleteRuleResult> {
+				throw new Error("boom");
 			},
 		};
 		const harness = setup([], { target });
@@ -394,6 +491,12 @@ describe("UserControlDispatcher failure shapes", () => {
 					changed: true,
 				};
 			},
+			async upsertRule(): Promise<UpsertRuleResult> {
+				throw new Error("not used");
+			},
+			async deleteRule(): Promise<DeleteRuleResult> {
+				throw new Error("not used");
+			},
 		};
 		const harness = setup([], { target });
 
@@ -415,6 +518,12 @@ describe("UserControlDispatcher failure shapes", () => {
 				throw new Error("x".repeat(2_000));
 			},
 			async setRuleEnabled(): Promise<SetRuleEnabledResult> {
+				throw new Error("x".repeat(2_000));
+			},
+			async upsertRule(): Promise<UpsertRuleResult> {
+				throw new Error("x".repeat(2_000));
+			},
+			async deleteRule(): Promise<DeleteRuleResult> {
 				throw new Error("x".repeat(2_000));
 			},
 		};
@@ -447,6 +556,17 @@ describe("UserControlDispatcher failure shapes", () => {
 				{ ruleId: "rule-a", enabled: true },
 				"request-d",
 			),
+			request(
+				"upsert_rule",
+				{
+					id: "rule-a",
+					name: "Fixture rule",
+					urlPattern: "https://example.test/*",
+					css: "body { color: red; }",
+				},
+				"request-e",
+			),
+			request("delete_rule", { ruleId: "rule-a" }, "request-f"),
 		];
 
 		for (const raw of requests) {

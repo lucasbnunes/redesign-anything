@@ -47,7 +47,7 @@
 
 - [x] 9.1 Replace the "Slice 5 scope (future work)" section of `.agents/skills/verify-redesign-anything/features/extension-popup-sidepanel.md` with driven procedures and evidence paths for: panel target opens with the real manager, create rule (storage + disk evidence), editor preview (probe change with unchanged version), Save (version/revision/history-file evidence), connected revert and Undo, offline disabled rollback state, delete tombstone (storage + disk), and cleanup; verify every documented selector, command, and expected output matches the implemented UI by executing the procedures.
 - [x] 9.2 Update `features/README.md` and `SKILL.md` so the primary-surface description and feature index present Slice 5 management as implemented; verify no remaining "future work" claim contradicts the new recipes.
-- [ ] 9.3 Run the complete `verify-redesign-anything` workflow (doctor, ownership checks, all feature recipes including the new Side Panel procedures) against a rebuilt extension; verify new Slice 5 evidence plus existing injection, sync, inspection, screenshot, widget, and popup checks pass, all temporary state is restored, artifacts stay under the run's evidence directory, and no leader, fixture, browser, or verification rule remains after cleanup.
+- [x] 9.3 Run the complete `verify-redesign-anything` workflow (doctor, ownership checks, all feature recipes including the new Side Panel procedures) against a rebuilt extension; verify new Slice 5 evidence plus existing injection, sync, inspection, screenshot, widget, and popup checks pass, all temporary state is restored, artifacts stay under the run's evidence directory, and no leader, fixture, browser, or verification rule remains after cleanup.
 
 ## Workflow follow-up
 

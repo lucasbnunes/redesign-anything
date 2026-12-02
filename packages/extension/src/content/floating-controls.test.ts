@@ -1,10 +1,10 @@
 import type { StyleRule } from "@redesign-anything/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { isFloatingControlEligible } from "./floating-controls";
 import {
+	type FloatingControlState,
 	FloatingControls,
-	isFloatingControlEligible,
-} from "./floating-controls";
-import { WidgetCaptureHooks } from "./injector";
+} from "./floating-controls-ui";
 import {
 	FakeFloatingView,
 	failureResponse,
@@ -16,7 +16,6 @@ import { FLOATING_TOGGLE_HOST_SELECTOR } from "./views/floating-toggle-contract"
 const ORIGIN = "https://example.test";
 const ROUTE_A = `${ORIGIN}/app/a`;
 const ROUTE_B = `${ORIGIN}/app/b`;
-const ROUTE_C = `${ORIGIN}/elsewhere`;
 
 function makeRule(overrides: Partial<StyleRule> = {}): StyleRule {
 	return {
@@ -33,18 +32,15 @@ function makeRule(overrides: Partial<StyleRule> = {}): StyleRule {
 	};
 }
 
-function input(
-	rules: readonly StyleRule[],
-	href = ROUTE_A,
-	pausedOrigins: readonly string[] = [],
-) {
-	return { rules, pausedOrigins, location: { href, origin: ORIGIN } };
+function state(
+	overrides: Partial<FloatingControlState> = {},
+): FloatingControlState {
+	return { origin: ORIGIN, paused: false, eligible: true, ...overrides };
 }
 
 interface Harness {
 	controls: FloatingControls;
 	view: FakeFloatingView;
-	hooks: WidgetCaptureHooks;
 	bridge: ReturnType<typeof recordingBridge>;
 }
 
@@ -61,15 +57,13 @@ function createHarness(
 			? failureResponse("STORAGE_WRITE_FAILED", "Could not write storage")
 			: successResponse(origin, paused),
 	);
-	const hooks = new WidgetCaptureHooks(new EventTarget());
 	const controls = new FloatingControls({
 		document,
-		widgetHooks: hooks,
 		loadView: view.loadView,
 		createBridge: () => bridge.bridge,
 	});
 
-	return { controls, view, hooks, bridge };
+	return { controls, view, bridge };
 }
 
 function host(): HTMLElement | null {
@@ -100,11 +94,13 @@ describe("floating-control eligibility", () => {
 		expect(isFloatingControlEligible([makeRule()], ROUTE_B)).toBe(false);
 		expect(isFloatingControlEligible([], ROUTE_A)).toBe(false);
 	});
+});
 
-	it("keeps the control while the origin is paused", async () => {
+describe("floating-control lifecycle", () => {
+	it("mounts from an eligible published state", async () => {
 		const harness = createHarness();
 
-		harness.controls.update(input([makeRule()], ROUTE_A, [ORIGIN]));
+		harness.controls.update(state({ paused: true }));
 
 		await vi.waitFor(() => {
 			expect(harness.controls.mounted).toBe(true);
@@ -112,59 +108,28 @@ describe("floating-control eligibility", () => {
 		expect(harness.view.loadCount).toBe(1);
 		expect(harness.view.latest?.options.paused).toBe(true);
 		expect(harness.view.latest?.options.origin).toBe(ORIGIN);
-		expect(harness.hooks.size).toBe(1);
-
-		// Authoritative refresh while paused only re-renders.
-		harness.controls.update(input([makeRule()], ROUTE_A, [ORIGIN]));
-		expect(harness.view.mounts).toHaveLength(1);
-		expect(harness.view.latest?.states.at(-1)).toEqual({
-			origin: ORIGIN,
-			paused: true,
-		});
+		expect(host()).not.toBeNull();
 
 		harness.controls.dispose();
 	});
 
-	it("loads nothing when every rule is ineligible", () => {
+	it("loads nothing when the published state is ineligible", () => {
 		const harness = createHarness();
 
-		harness.controls.update(input([makeRule({ enabled: false })]));
-		harness.controls.update(input([makeRule()], ROUTE_C));
-		harness.controls.update(input([]));
+		harness.controls.update(state({ eligible: false }));
 
 		expect(harness.view.loadCount).toBe(0);
 		expect(harness.controls.mounted).toBe(false);
 		expect(host()).toBeNull();
 	});
 
-	it("does not mutate the validated rule records it receives", async () => {
-		const rules = Object.freeze([
-			Object.freeze(makeRule()),
-			Object.freeze(makeRule({ id: "rule-b", enabled: false })),
-		]);
-		const harness = createHarness();
-
-		harness.controls.update(input(rules));
-		await vi.waitFor(() => {
-			expect(harness.controls.mounted).toBe(true);
-		});
-		harness.controls.update(input(rules, ROUTE_A, [ORIGIN]));
-
-		expect(rules[0]).toEqual(makeRule());
-		expect(rules[1]?.enabled).toBe(false);
-
-		harness.controls.dispose();
-	});
-});
-
-describe("floating-control lifecycle", () => {
 	it("waits for document.body before importing the view", async () => {
 		const harness = createHarness();
 		const body = document.body;
 		body.remove();
 		expect(document.body).toBeNull();
 
-		harness.controls.update(input([makeRule()]));
+		harness.controls.update(state());
 		expect(harness.view.loadCount).toBe(0);
 
 		document.documentElement.appendChild(document.createElement("body"));
@@ -179,19 +144,39 @@ describe("floating-control lifecycle", () => {
 		harness.controls.dispose();
 	});
 
-	it("imports the view once for the whole document", async () => {
+	it("updates the mounted control from later published states", async () => {
 		const harness = createHarness();
 
-		harness.controls.update(input([makeRule()]));
+		harness.controls.update(state());
 		await vi.waitFor(() => {
 			expect(harness.controls.mounted).toBe(true);
 		});
 
-		harness.controls.update(input([]));
+		harness.controls.update(state({ paused: true }));
+
+		expect(harness.view.mounts).toHaveLength(1);
+		expect(harness.view.latest?.states.at(-1)).toEqual({
+			origin: ORIGIN,
+			paused: true,
+		});
+		expect(harness.view.loadCount).toBe(1);
+
+		harness.controls.dispose();
+	});
+
+	it("imports the view once for the whole document", async () => {
+		const harness = createHarness();
+
+		harness.controls.update(state());
+		await vi.waitFor(() => {
+			expect(harness.controls.mounted).toBe(true);
+		});
+
+		harness.controls.update(state({ eligible: false }));
 		expect(harness.controls.mounted).toBe(false);
 		expect(host()).toBeNull();
 
-		harness.controls.update(input([makeRule()]));
+		harness.controls.update(state());
 		expect(harness.controls.mounted).toBe(true);
 		expect(harness.view.loadCount).toBe(1);
 		expect(harness.view.mounts).toHaveLength(2);
@@ -199,24 +184,21 @@ describe("floating-control lifecycle", () => {
 		harness.controls.dispose();
 	});
 
-	it("removes and restores the control across route transitions", async () => {
+	it("unmounts and remounts across published route eligibility", async () => {
 		const harness = createHarness();
-		const ruleB = makeRule({ id: "rule-b", urlPattern: ROUTE_B });
 
-		harness.controls.update(input([makeRule(), ruleB], ROUTE_A));
+		harness.controls.update(state());
 		await vi.waitFor(() => {
 			expect(harness.controls.mounted).toBe(true);
 		});
 
-		harness.controls.update(input([makeRule(), ruleB], ROUTE_C));
+		harness.controls.update(state({ eligible: false }));
 		expect(harness.controls.mounted).toBe(false);
 		expect(host()).toBeNull();
-		expect(harness.hooks.size).toBe(0);
 
-		harness.controls.update(input([makeRule(), ruleB], ROUTE_B));
+		harness.controls.update(state());
 		expect(harness.controls.mounted).toBe(true);
 		expect(harness.view.loadCount).toBe(1);
-		expect(harness.hooks.size).toBe(1);
 
 		harness.controls.dispose();
 	});
@@ -224,9 +206,9 @@ describe("floating-control lifecycle", () => {
 	it("mounts nothing when eligibility changes while the import is pending", async () => {
 		const harness = createHarness({ deferred: true });
 
-		harness.controls.update(input([makeRule()]));
+		harness.controls.update(state());
 		expect(harness.view.loadCount).toBe(1);
-		harness.controls.update(input([]));
+		harness.controls.update(state({ eligible: false }));
 
 		harness.view.resolve();
 		await Promise.resolve();
@@ -234,10 +216,9 @@ describe("floating-control lifecycle", () => {
 
 		expect(harness.controls.mounted).toBe(false);
 		expect(harness.view.mounts).toHaveLength(0);
-		expect(harness.hooks.size).toBe(0);
 
 		// The loaded module is reused for a later eligible update.
-		harness.controls.update(input([makeRule()]));
+		harness.controls.update(state());
 		expect(harness.view.mounts).toHaveLength(1);
 		expect(harness.view.loadCount).toBe(1);
 
@@ -247,7 +228,7 @@ describe("floating-control lifecycle", () => {
 	it("mounts nothing after disposal resolves a pending import", async () => {
 		const harness = createHarness({ deferred: true });
 
-		harness.controls.update(input([makeRule()]));
+		harness.controls.update(state());
 		harness.controls.dispose();
 		harness.view.resolve();
 		await Promise.resolve();
@@ -257,27 +238,25 @@ describe("floating-control lifecycle", () => {
 		expect(harness.view.mounts).toHaveLength(0);
 	});
 
-	it("unmounts the control and disposes its capture registration on disposal", async () => {
+	it("unmounts the control on disposal", async () => {
 		const harness = createHarness();
 
-		harness.controls.update(input([makeRule()]));
+		harness.controls.update(state());
 		await vi.waitFor(() => {
 			expect(harness.controls.mounted).toBe(true);
 		});
-		expect(harness.hooks.size).toBe(1);
 
 		harness.controls.dispose();
 
 		expect(harness.controls.mounted).toBe(false);
 		expect(harness.view.latest?.unmountCount).toBe(1);
-		expect(harness.hooks.size).toBe(0);
 		expect(host()).toBeNull();
 	});
 
-	it("registers with the real capture hooks and toggles host visibility", async () => {
+	it("hides and shows the mounted control on request", async () => {
 		const harness = createHarness();
 
-		harness.controls.update(input([makeRule()]));
+		harness.controls.update(state());
 		await vi.waitFor(() => {
 			expect(harness.controls.mounted).toBe(true);
 		});
@@ -285,13 +264,29 @@ describe("floating-control lifecycle", () => {
 		const mountedHost = host();
 		expect(mountedHost).not.toBeNull();
 
-		harness.hooks.setVisible(false);
-		expect(harness.view.latest?.visibility).toEqual([false]);
+		harness.controls.setVisible(false);
+		expect(harness.view.latest?.visibility).toEqual([true, false]);
 		expect(mountedHost?.style.getPropertyValue("visibility")).toBe("hidden");
 
-		harness.hooks.setVisible(true);
-		expect(harness.view.latest?.visibility).toEqual([false, true]);
+		harness.controls.setVisible(true);
+		expect(harness.view.latest?.visibility).toEqual([true, false, true]);
 		expect(mountedHost?.style.getPropertyValue("visibility")).toBe("visible");
+
+		harness.controls.dispose();
+	});
+
+	it("remembers hidden visibility for a mount that is still loading", async () => {
+		const harness = createHarness({ deferred: true });
+
+		harness.controls.update(state());
+		harness.controls.setVisible(false);
+		harness.view.resolve();
+		await vi.waitFor(() => {
+			expect(harness.controls.mounted).toBe(true);
+		});
+
+		expect(harness.view.latest?.visibility).toEqual([false]);
+		expect(host()?.style.getPropertyValue("visibility")).toBe("hidden");
 
 		harness.controls.dispose();
 	});

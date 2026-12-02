@@ -99,8 +99,6 @@ function startTab(chrome: FakeChrome, url: string): TabHandle {
 		MutationObserver:
 			window.MutationObserver as unknown as typeof MutationObserver,
 		eventTarget: new EventTarget(),
-		// Keep the orthogonal floating-control chunk out of these tests.
-		loadFloatingView: () => new Promise(() => {}),
 	});
 
 	return { url, window, handle };

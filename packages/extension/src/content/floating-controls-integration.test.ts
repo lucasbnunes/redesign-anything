@@ -21,6 +21,7 @@ import {
 	type StorageChangedListener,
 	startContentScript,
 } from "./startup";
+import { startUiEntry } from "./ui-startup";
 import { FLOATING_TOGGLE_HOST_SELECTOR } from "./views/floating-toggle-contract";
 
 const ORIGIN = "https://example.test";
@@ -144,6 +145,7 @@ function createFixture(): Fixture {
 
 interface StartupHarness {
 	handle: ReturnType<typeof startContentScript>;
+	ui: ReturnType<typeof startUiEntry>;
 	fixture: Fixture;
 }
 
@@ -155,15 +157,19 @@ function startHarness(): StartupHarness {
 		url: URL,
 	});
 
+	const eventTarget = new EventTarget();
 	const handle = startContentScript({
 		getLocation: () => ({ href: URL, origin: ORIGIN }),
 		localStorage: window.localStorage,
 		chrome: fixture.chrome,
-		createFloatingControlBridge: () => fixture.bridge,
-		eventTarget: new EventTarget(),
+		eventTarget,
+	});
+	const ui = startUiEntry({
+		eventTarget,
+		createBridge: () => fixture.bridge,
 	});
 
-	return { handle, fixture };
+	return { handle, ui, fixture };
 }
 
 function host(): HTMLElement | null {
@@ -306,7 +312,7 @@ beforeEach(() => {
 
 describe("floating control pause integration", () => {
 	it("applies and removes redesign CSS through the storage listener path", async () => {
-		const { handle, fixture } = startHarness();
+		const { handle, ui, fixture } = startHarness();
 
 		await vi.waitFor(() => {
 			expect(buttonByName("Pause redesign")).toBeDefined();
@@ -344,12 +350,13 @@ describe("floating control pause integration", () => {
 		expect(fixture.state.rules[0]?.updatedAt).toBe(1_700_000_000_000);
 
 		handle.dispose();
+		ui.dispose();
 	});
 });
 
 describe("floating control capture integration", () => {
 	function captureHarness() {
-		const { handle, fixture } = startHarness();
+		const { handle, ui, fixture } = startHarness();
 		const runtime = fakeRuntime();
 		const frames = fakeFrames();
 		const messages = startContentMessageListener({
@@ -363,11 +370,13 @@ describe("floating control capture integration", () => {
 
 		return {
 			handle,
+			ui,
 			fixture,
 			runtime,
 			frames,
 			dispose() {
 				messages.dispose();
+				ui.dispose();
 				handle.dispose();
 			},
 		};
@@ -450,7 +459,7 @@ describe("floating control capture integration", () => {
 			expect(host()).toBeNull();
 		});
 		expect(harness.handle.widgetHooks.size).toBe(0);
-		expect(harness.handle.floatingControls.mounted).toBe(false);
+		expect(harness.ui.controls.mounted).toBe(false);
 
 		const restored = await harness.runtime.send(
 			request("capture_restore", { prepareRequestId: "prep-1" }, "restore-1"),
@@ -466,26 +475,26 @@ describe("floating control capture integration", () => {
 		await vi.waitFor(() => {
 			expect(host()).not.toBeNull();
 		});
-		expect(harness.handle.widgetHooks.size).toBe(1);
+		expect(harness.handle.widgetHooks.size).toBe(0);
 
 		harness.dispose();
 	});
 
-	it("disposes the capture registration with the control", async () => {
+	it("removes the control and its capture subscription on UI disposal", async () => {
 		const harness = captureHarness();
 		await vi.waitFor(() => {
 			expect(host()).not.toBeNull();
 		});
-		expect(harness.handle.widgetHooks.size).toBe(1);
-
-		harness.handle.dispose();
-
-		expect(host()).toBeNull();
 		expect(harness.handle.widgetHooks.size).toBe(0);
 
-		// A late visibility change from the capture boundary is harmless.
+		harness.ui.dispose();
+
+		expect(host()).toBeNull();
+		expect(harness.ui.controls.mounted).toBe(false);
+
+		// A late capture visibility change from the injector is harmless.
 		expect(() => {
-			harness.handle.widgetHooks.setVisible(true);
+			harness.handle.widgetHooks.setVisible(false);
 		}).not.toThrow();
 		expect(host()).toBeNull();
 

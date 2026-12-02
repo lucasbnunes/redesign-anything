@@ -1,6 +1,11 @@
 import type { StyleRule } from "@redesign-anything/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { writeStyleCache } from "./cache";
+import {
+	CONTROL_STATE_EVENT,
+	type ControlState,
+	requestControlState,
+} from "./control-state";
 import { OWNED_STYLE_SELECTOR } from "./injector";
 import {
 	type ChromeStorageLike,
@@ -9,12 +14,6 @@ import {
 	type StorageChangedListener,
 	startContentScript,
 } from "./startup";
-import {
-	FakeFloatingView,
-	recordingBridge,
-	successResponse,
-} from "./test/floating-control-fakes";
-import { FLOATING_TOGGLE_HOST_SELECTOR } from "./views/floating-toggle-contract";
 
 const ORIGIN = "https://example.test";
 const ROUTE_A = `${ORIGIN}/app/a`;
@@ -111,34 +110,38 @@ function seedCache(rules: StyleRule[], url: string, paused = false): void {
 interface Harness {
 	handle: ReturnType<typeof startContentScript>;
 	chrome: ChromeHarness;
-	view: FakeFloatingView;
+	states: ControlState[];
 	navigation: EventTarget;
+	eventTarget: EventTarget;
 	setHref(href: string): void;
 }
 
 function createHarness(initialHref: string): Harness {
 	const chrome = controlledChrome();
-	const view = new FakeFloatingView();
 	const navigation = new EventTarget();
 	const eventTarget = Object.assign(new EventTarget(), { navigation });
-	let href = initialHref;
+	const states: ControlState[] = [];
 
+	// The listener must exist before startup runs, because the synchronous
+	// cache restoration publishes immediately.
+	eventTarget.addEventListener(CONTROL_STATE_EVENT, (event) => {
+		states.push((event as CustomEvent<ControlState>).detail);
+	});
+
+	let href = initialHref;
 	const handle = startContentScript({
 		getLocation: () => ({ href, origin: ORIGIN }),
 		localStorage: window.localStorage,
 		chrome: chrome.storage,
 		eventTarget,
-		loadFloatingView: view.loadView,
-		createFloatingControlBridge: () =>
-			recordingBridge(async (origin, paused) => successResponse(origin, paused))
-				.bridge,
 	});
 
 	return {
 		handle,
 		chrome,
-		view,
+		states,
 		navigation,
+		eventTarget,
 		setHref(next) {
 			href = next;
 		},
@@ -153,10 +156,8 @@ function latestRead(chrome: ChromeHarness): PendingRead {
 	return read;
 }
 
-function host(): HTMLElement | null {
-	return document.body.querySelector<HTMLElement>(
-		FLOATING_TOGGLE_HOST_SELECTOR,
-	);
+function lastState(harness: Harness): ControlState | undefined {
+	return harness.states.at(-1);
 }
 
 function ownedStyles(): HTMLStyleElement[] {
@@ -173,139 +174,163 @@ beforeEach(() => {
 	document.documentElement.appendChild(document.createElement("body"));
 });
 
-describe("content startup floating controls", () => {
-	it("shows the control from the synchronous cache before storage resolves", async () => {
+describe("content startup control state", () => {
+	it("publishes eligibility from the cache before storage resolves", async () => {
 		seedCache([RULE_A], ROUTE_A);
 		const harness = createHarness(ROUTE_A);
 
-		await vi.waitFor(() => {
-			expect(harness.view.loadCount).toBe(1);
-			expect(harness.handle.floatingControls.mounted).toBe(true);
+		expect(lastState(harness)).toEqual({
+			origin: ORIGIN,
+			paused: false,
+			eligible: true,
 		});
-		expect(host()).not.toBeNull();
-		expect(harness.handle.widgetHooks.size).toBe(1);
 
 		latestRead(harness.chrome).resolve(storedState([RULE_A]));
 
 		await vi.waitFor(() => {
-			expect(harness.view.latest?.states.at(-1)).toEqual({
-				origin: ORIGIN,
-				paused: false,
-			});
+			expect(harness.states.length).toBeGreaterThan(1);
 		});
-		expect(harness.view.loadCount).toBe(1);
+		expect(lastState(harness)).toEqual({
+			origin: ORIGIN,
+			paused: false,
+			eligible: true,
+		});
 
 		harness.handle.dispose();
-		expect(host()).toBeNull();
 	});
 
-	it("keeps the control available when the origin is paused", async () => {
+	it("publishes paused state without removing eligibility", async () => {
 		seedCache([RULE_A], ROUTE_A);
 		const harness = createHarness(ROUTE_A);
 
 		latestRead(harness.chrome).resolve(storedState([RULE_A], [ORIGIN]));
 
 		await vi.waitFor(() => {
-			expect(harness.view.latest?.states.at(-1)?.paused).toBe(true);
+			expect(lastState(harness)?.paused).toBe(true);
 		});
-		expect(harness.handle.floatingControls.mounted).toBe(true);
-		expect(host()).not.toBeNull();
+		expect(lastState(harness)).toEqual({
+			origin: ORIGIN,
+			paused: true,
+			eligible: true,
+		});
 		expect(ownedStyles()).toHaveLength(0);
-		expect(harness.view.loadCount).toBe(1);
 
 		harness.handle.dispose();
 	});
 
-	it("offers Resume immediately from a paused cache", async () => {
+	it("offers eligibility immediately from a paused cache", () => {
 		seedCache([RULE_A], ROUTE_A, true);
 		const harness = createHarness(ROUTE_A);
 
-		await vi.waitFor(() => {
-			expect(harness.handle.floatingControls.mounted).toBe(true);
+		expect(lastState(harness)).toEqual({
+			origin: ORIGIN,
+			paused: true,
+			eligible: true,
 		});
-		expect(harness.view.latest?.options.paused).toBe(true);
 		expect(ownedStyles()).toHaveLength(0);
-
-		// A storage failure keeps the cached Resume control available.
-		latestRead(harness.chrome).reject(new Error("storage unavailable"));
-		await vi.waitFor(() => {
-			expect(harness.handle.floatingControls.mounted).toBe(true);
-		});
 
 		harness.handle.dispose();
 	});
 
-	it("removes the control when a stored change leaves no match", async () => {
+	it("publishes ineligibility when a stored change leaves no match", async () => {
 		seedCache([RULE_A], ROUTE_A);
 		const harness = createHarness(ROUTE_A);
 		latestRead(harness.chrome).resolve(storedState([RULE_A]));
 
 		await vi.waitFor(() => {
-			expect(harness.handle.floatingControls.mounted).toBe(true);
+			expect(lastState(harness)?.eligible).toBe(true);
 		});
 
 		harness.chrome.emit();
 		latestRead(harness.chrome).resolve(storedState([]));
 
 		await vi.waitFor(() => {
-			expect(harness.handle.floatingControls.mounted).toBe(false);
+			expect(lastState(harness)?.eligible).toBe(false);
 		});
-		expect(host()).toBeNull();
-		expect(harness.handle.widgetHooks.size).toBe(0);
+		expect(lastState(harness)).toEqual({
+			origin: ORIGIN,
+			paused: false,
+			eligible: false,
+		});
 
 		harness.handle.dispose();
 	});
 
-	it("tracks same-document route changes and reuses one import", async () => {
+	it("tracks same-document route changes synchronously", async () => {
 		seedCache([RULE_A], ROUTE_A);
 		const harness = createHarness(ROUTE_A);
 		latestRead(harness.chrome).resolve(storedState([RULE_A, RULE_B]));
 
 		await vi.waitFor(() => {
-			expect(harness.handle.floatingControls.mounted).toBe(true);
+			expect(lastState(harness)?.eligible).toBe(true);
 		});
 
-		// A route with no match removes the control immediately.
+		// A route with no match becomes ineligible immediately.
 		harness.setHref(ROUTE_C);
 		seedCache([RULE_A], ROUTE_C);
 		harness.navigation.dispatchEvent(new Event("currententrychange"));
 
-		expect(harness.handle.floatingControls.mounted).toBe(false);
-		expect(host()).toBeNull();
+		expect(lastState(harness)).toEqual({
+			origin: ORIGIN,
+			paused: false,
+			eligible: false,
+		});
 
-		// A later matching route mounts it again from the loaded module.
+		// A later matching route becomes eligible immediately.
 		harness.setHref(ROUTE_B);
 		seedCache([RULE_B], ROUTE_B);
 		harness.navigation.dispatchEvent(new Event("currententrychange"));
 
-		expect(harness.handle.floatingControls.mounted).toBe(true);
-		expect(harness.view.loadCount).toBe(1);
-		expect(harness.view.mounts).toHaveLength(2);
+		expect(lastState(harness)).toEqual({
+			origin: ORIGIN,
+			paused: false,
+			eligible: true,
+		});
 
-		// The authoritative read keeps it mounted for the new URL.
+		// The authoritative read keeps it eligible for the new URL.
 		latestRead(harness.chrome).resolve(storedState([RULE_A, RULE_B]));
 		await vi.waitFor(() => {
-			expect(harness.view.latest?.states.at(-1)?.paused).toBe(false);
+			expect(lastState(harness)?.eligible).toBe(true);
 		});
 
 		harness.handle.dispose();
 	});
 
-	it("removes every floating and capture registration on disposal", async () => {
+	it("answers a late state request with the latest state", async () => {
+		seedCache([RULE_A], ROUTE_A);
+		const harness = createHarness(ROUTE_A);
+		latestRead(harness.chrome).resolve(storedState([RULE_A], [ORIGIN]));
+
+		await vi.waitFor(() => {
+			expect(lastState(harness)?.paused).toBe(true);
+		});
+		const published = harness.states.length;
+		const latest = lastState(harness);
+
+		requestControlState(harness.eventTarget);
+
+		expect(harness.states).toHaveLength(published + 1);
+		expect(lastState(harness)).toEqual(latest);
+
+		harness.handle.dispose();
+	});
+
+	it("removes every registration on disposal", async () => {
 		seedCache([RULE_A], ROUTE_A);
 		const harness = createHarness(ROUTE_A);
 		latestRead(harness.chrome).resolve(storedState([RULE_A]));
 
 		await vi.waitFor(() => {
-			expect(harness.handle.floatingControls.mounted).toBe(true);
+			expect(lastState(harness)?.eligible).toBe(true);
 		});
 		expect(harness.chrome.listeners).toHaveLength(1);
+		const published = harness.states.length;
 
 		harness.handle.dispose();
 
-		expect(harness.handle.floatingControls.mounted).toBe(false);
-		expect(harness.handle.widgetHooks.size).toBe(0);
-		expect(host()).toBeNull();
 		expect(harness.chrome.listeners).toHaveLength(0);
+		expect(harness.handle.widgetHooks.size).toBe(0);
+		requestControlState(harness.eventTarget);
+		expect(harness.states).toHaveLength(published);
 	});
 });

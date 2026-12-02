@@ -11,10 +11,10 @@ import {
 	selectCachedRules,
 	writeStyleCache,
 } from "./cache";
+import { ControlStatePublisher } from "./control-state";
 import {
 	type FloatingControlLocation,
-	FloatingControls,
-	type FloatingControlsOptions,
+	isFloatingControlEligible,
 } from "./floating-controls";
 import {
 	type ReconciliationToken,
@@ -26,10 +26,6 @@ import {
 	startContentMessageListener,
 } from "./messages";
 import { DocumentRootObserver } from "./root-observer";
-import type {
-	FloatingToggleBridge,
-	FloatingToggleModule,
-} from "./views/floating-toggle-contract";
 
 /** The extension-storage key that holds every stored rule. */
 export const RULES_STORAGE_KEY = "rules";
@@ -83,20 +79,16 @@ export interface ContentScriptOptions {
 	runtime?: ChromeRuntimeLike;
 	MutationObserver?: typeof MutationObserver;
 	eventTarget?: EventTarget;
-	/** Override the lazy floating-view loader in tests. */
-	loadFloatingView?: () => Promise<FloatingToggleModule>;
-	/** Override the runtime-bridge factory in tests. */
-	createFloatingControlBridge?: () => FloatingToggleBridge;
 }
 
-/** The running content-script controller. */
+/** The running injector controller. */
 export interface ContentScriptHandle {
 	/** The state owner shared by every convergence path. */
 	injector: StyleInjector;
 	/** The optional floating-widget capture boundary. */
 	widgetHooks: WidgetCaptureHooks;
-	/** The UI-free owner of the floating control's presence. */
-	floatingControls: FloatingControls;
+	/** The UI-free publisher of the floating control's eligibility state. */
+	controlState: ControlStatePublisher;
 	/** Run an authoritative reconciliation from extension storage. */
 	reconcile(): Promise<void>;
 	/** Remove every listener and observer that startup registered. */
@@ -299,29 +291,20 @@ export function startContentScript(
 		? [initialLocation.origin]
 		: [];
 
-	const floatingControlsOptions: FloatingControlsOptions = {
-		document,
-		widgetHooks,
-	};
-	if (options.loadFloatingView !== undefined) {
-		floatingControlsOptions.loadView = options.loadFloatingView;
-	}
-	if (options.createFloatingControlBridge !== undefined) {
-		floatingControlsOptions.createBridge = options.createFloatingControlBridge;
-	}
-	const floatingControls = new FloatingControls(floatingControlsOptions);
+	const controlState = new ControlStatePublisher(eventTarget);
 
 	/**
-	 * Feed the floating-control lifecycle from one resolved location.
+	 * Publish the floating control's eligibility state for one location.
 	 *
-	 * The lifecycle decides whether to mount, update, or unmount; startup only
-	 * supplies the latest authoritative inputs.
+	 * The UI entry decides whether to mount, update, or unmount; startup only
+	 * supplies the latest authoritative state. An origin pause never removes
+	 * the control, because eligibility ignores pause state.
 	 */
-	const refreshFloatingControls = (location: FloatingControlLocation): void => {
-		floatingControls.update({
-			rules: latestRules,
-			pausedOrigins: latestPausedOrigins,
-			location,
+	const refreshControlState = (location: FloatingControlLocation): void => {
+		controlState.update({
+			origin: location.origin,
+			paused: latestPausedOrigins.includes(location.origin),
+			eligible: isFloatingControlEligible(latestRules, location.href),
 		});
 	};
 
@@ -372,7 +355,7 @@ export function startContentScript(
 
 		latestRules = allRules;
 		latestPausedOrigins = pausedOrigins;
-		refreshFloatingControls(requestLocation);
+		refreshControlState(requestLocation);
 
 		// Cache refresh runs after convergence and never throws; a blocked or
 		// full origin storage cannot undo the authoritative DOM state.
@@ -401,7 +384,7 @@ export function startContentScript(
 
 	// Give the floating control the synchronous cache state immediately; the
 	// authoritative reconciliation below refreshes it when storage resolves.
-	refreshFloatingControls(initialLocation);
+	refreshControlState(initialLocation);
 
 	// 2. Start authoritative reconciliation immediately.
 	void reconcile();
@@ -460,7 +443,7 @@ export function startContentScript(
 		// Route transitions re-evaluate the control synchronously against the
 		// latest raw rules, so a link to a matching URL shows it immediately
 		// and a link away removes it without waiting for storage.
-		refreshFloatingControls(requestLocation);
+		refreshControlState(requestLocation);
 		void reconcileFrom(token, requestLocation);
 	};
 
@@ -495,10 +478,10 @@ export function startContentScript(
 	return {
 		injector,
 		widgetHooks,
-		floatingControls,
+		controlState,
 		reconcile,
 		dispose(): void {
-			floatingControls.dispose();
+			controlState.dispose();
 			contentMessages?.dispose();
 			chromeStorage?.onChanged?.removeListener?.(onStorageChanged);
 			eventTarget.removeEventListener("popstate", onNavigation);

@@ -43,6 +43,9 @@ export const SAVE_RULE_LABEL = "Save rule";
 /** The accessible name of the discard action. */
 export const DISCARD_RULE_LABEL = "Discard changes";
 
+/** The accessible name of the editor navigation action. */
+export const BACK_TO_RULES_LABEL = "Back to rules";
+
 /** The accessible name of the validation summary. */
 export const RULE_FORM_ERRORS_LABEL = "Rule form errors";
 
@@ -164,6 +167,8 @@ export interface RuleEditorProps {
 	onDraftChange(draft: RuleDraft): void;
 	onSave(): void;
 	onDiscard(): void;
+	/** Leave the editor through the shared unsaved-draft guard. */
+	onBack(): void;
 	onSelectRevision(version: number | null): void;
 	/** Revert to one stored revision version. */
 	onRevert(version: number): void;
@@ -188,6 +193,7 @@ export default function RuleEditor({
 	onDraftChange,
 	onSave,
 	onDiscard,
+	onBack,
 	onSelectRevision,
 	onRevert,
 	onUndo,
@@ -208,8 +214,19 @@ export default function RuleEditor({
 			aria-busy={isSaving}
 			className="flex flex-col gap-3 rounded-md border border-slate-200 p-3"
 		>
-			<header className="flex items-baseline justify-between gap-2">
-				<h2 className="text-sm font-semibold">{heading}</h2>
+			<header className="flex items-center justify-between gap-2">
+				<div className="flex min-w-0 items-center gap-2">
+					<Button
+						size="sm"
+						variant="secondary"
+						aria-label={BACK_TO_RULES_LABEL}
+						isDisabled={disabled}
+						onPress={onBack}
+					>
+						{BACK_TO_RULES_LABEL}
+					</Button>
+					<h2 className="text-sm font-semibold">{heading}</h2>
+				</div>
 				{session.baselineVersion === null ? null : (
 					<span className="text-xs text-slate-500">
 						Version {session.baselineVersion}

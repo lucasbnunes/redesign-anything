@@ -19,6 +19,7 @@ import { Chip } from "@heroui/react/chip";
 import { Spinner } from "@heroui/react/spinner";
 import { Switch } from "@heroui/react/switch";
 import type { StyleRule } from "@redesign-anything/shared";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
 	useCallback,
 	useEffect,
@@ -32,13 +33,16 @@ import type { SidePanelChromeAdapter } from "./lib/chrome-adapter";
 import { DEFAULT_PREVIEW_DEBOUNCE_MS, PreviewWriter } from "./lib/preview";
 import {
 	emptyRuleDraft,
+	isDraftDirty,
 	type RuleDraft,
 	ruleDraftFrom,
 	validateRuleDraft,
 } from "./lib/rule-form";
 import {
 	boundSidePanelMessage,
+	groupRules,
 	SidePanelStateController,
+	selectPageRules,
 } from "./lib/sidepanel-state";
 
 /** The default status poll interval while the panel is open. */
@@ -55,6 +59,27 @@ export const NEW_RULE_LABEL = "New rule";
 
 /** The accessible name of the list error retry action. */
 export const RETRY_LABEL = "Retry loading rules";
+
+/** The accessible name of the rule view tablist. */
+export const RULE_VIEW_TABLIST_LABEL = "Rule views";
+
+/** The visible label of the page-matching rule view. */
+export const THIS_PAGE_TAB_LABEL = "This page";
+
+/** The visible label of the complete rule view. */
+export const ALL_RULES_TAB_LABEL = "All rules";
+
+/** The accessible name of the unsaved-draft confirmation region. */
+export const LEAVE_CONFIRMATION_LABEL = "Unsaved changes";
+
+/** The confirmation action that discards the draft and leaves the editor. */
+export const LEAVE_WITHOUT_SAVING_LABEL = "Leave without saving";
+
+/** The confirmation action that keeps the editor and the draft. */
+export const KEEP_EDITING_LABEL = "Keep editing";
+
+/** The rule list view selected in the Side Panel. */
+export type RuleListView = "page" | "all";
 
 /** One in-flight action. Only its own controls are disabled. */
 type PendingAction =
@@ -136,6 +161,9 @@ export default function App({
 	const [pending, setPending] = useState<PendingAction>(null);
 
 	const [editor, setEditor] = useState<RuleEditorSession | null>(null);
+	const [listView, setListView] = useState<RuleListView>("page");
+	const [pendingNavigation, setPendingNavigation] =
+		useState<RuleListView | null>(null);
 	const [formErrors, setFormErrors] = useState<readonly string[]>([]);
 	const [externalNotice, setExternalNotice] = useState<string | null>(null);
 	const [revisionSelection, setRevisionSelection] = useState<number | null>(
@@ -151,6 +179,8 @@ export default function App({
 	const alive = useRef(true);
 	const savingRef = useRef(false);
 	const revertingRef = useRef(false);
+	const pageTabRef = useRef<HTMLButtonElement | null>(null);
+	const allTabRef = useRef<HTMLButtonElement | null>(null);
 	const snapshotRef = useRef(snapshot);
 	snapshotRef.current = snapshot;
 
@@ -250,6 +280,7 @@ export default function App({
 			setRevisionSelection(null);
 			setActionError(null);
 			setConfirmingDeleteId(null);
+			setPendingNavigation(null);
 			setEditor(
 				rule === null
 					? {
@@ -332,6 +363,7 @@ export default function App({
 		if (stored === undefined || stored.deletedAt !== undefined) {
 			previewWriter.cancel();
 			setEditor(null);
+			setPendingNavigation(null);
 			setFormErrors([]);
 			setExternalNotice(null);
 			setActionError(
@@ -405,6 +437,7 @@ export default function App({
 
 			setExternalNotice(null);
 			setRevisionSelection(null);
+			setPendingNavigation(null);
 			if (session.ruleId === null) {
 				// A created rule needs no further editing here.
 				setEditor(null);
@@ -494,9 +527,99 @@ export default function App({
 			return;
 		}
 		setEditor(null);
+		setPendingNavigation(null);
 		setFormErrors([]);
 		setExternalNotice(null);
 	}, [editor, previewWriter]);
+
+	/** Read the stored rule a draft would be compared against. */
+	const storedRuleFor = useCallback(
+		(ruleId: string | null): StyleRule | undefined => {
+			if (ruleId === null) {
+				return undefined;
+			}
+			const current = snapshotRef.current;
+			if (current.status !== "ready") {
+				return undefined;
+			}
+			return current.rules.find((rule) => rule.id === ruleId);
+		},
+		[],
+	);
+
+	/** Close the editor through the existing discard cleanup and apply a view. */
+	const closeEditorForNavigation = useCallback(
+		async (view: RuleListView): Promise<void> => {
+			await handleDiscard();
+			if (!alive.current) {
+				return;
+			}
+			setRevisionSelection(null);
+			setPendingNavigation(null);
+			setListView(view);
+		},
+		[handleDiscard],
+	);
+
+	/**
+	 * One guard for every navigation request.
+	 *
+	 * Without an editor the view changes immediately. A clean draft leaves at
+	 * once. A dirty draft only records the target, so the editor, draft, and
+	 * preview stay untouched until the user decides.
+	 */
+	const requestNavigate = useCallback(
+		(view: RuleListView): void => {
+			if (editor === null) {
+				setPendingNavigation(null);
+				setListView(view);
+				return;
+			}
+			if (
+				!isDraftDirty(editor.draft, editor.ruleId, storedRuleFor(editor.ruleId))
+			) {
+				void closeEditorForNavigation(view);
+				return;
+			}
+			setPendingNavigation(view);
+		},
+		[closeEditorForNavigation, editor, storedRuleFor],
+	);
+
+	const handleConfirmLeave = useCallback((): void => {
+		if (pendingNavigation === null) {
+			return;
+		}
+		void closeEditorForNavigation(pendingNavigation);
+	}, [closeEditorForNavigation, pendingNavigation]);
+
+	const handleCancelLeave = useCallback((): void => {
+		setPendingNavigation(null);
+	}, []);
+
+	const handleBackToRules = useCallback((): void => {
+		requestNavigate(listView);
+	}, [listView, requestNavigate]);
+
+	const handleTabKeyDown = useCallback(
+		(event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+			let next: RuleListView | null = null;
+			if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+				next = listView === "page" ? "all" : "page";
+			} else if (event.key === "Home") {
+				next = "page";
+			} else if (event.key === "End") {
+				next = "all";
+			}
+			if (next === null) {
+				return;
+			}
+			event.preventDefault();
+			requestNavigate(next);
+			(next === "page" ? pageTabRef : allTabRef).current?.focus();
+		},
+		[listView, requestNavigate],
+	);
 
 	const handleDelete = useCallback(
 		async (ruleId: string): Promise<void> => {
@@ -531,6 +654,16 @@ export default function App({
 		snapshot.status === "ready"
 			? snapshot.groups.reduce((total, group) => total + group.rules.length, 0)
 			: 0;
+	const pageRules =
+		snapshot.status === "ready"
+			? selectPageRules(snapshot.rules, snapshot.tab)
+			: [];
+	const pageGroups = groupRules(pageRules);
+	const visibleGroups =
+		listView === "all" && snapshot.status === "ready"
+			? snapshot.groups
+			: pageGroups;
+	const selectedTabId = `sidepanel-tab-${listView}`;
 	const editedRule =
 		editor !== null && editor.ruleId !== null && snapshot.status === "ready"
 			? snapshot.rules.find((rule) => rule.id === editor.ruleId)
@@ -560,6 +693,90 @@ export default function App({
 				)}
 			</header>
 
+			<div
+				role="tablist"
+				aria-label={RULE_VIEW_TABLIST_LABEL}
+				className="flex items-stretch gap-1 border-b border-slate-200"
+			>
+				<button
+					ref={pageTabRef}
+					type="button"
+					role="tab"
+					id="sidepanel-tab-page"
+					aria-label={THIS_PAGE_TAB_LABEL}
+					aria-selected={listView === "page"}
+					aria-controls="sidepanel-tabpanel"
+					tabIndex={listView === "page" ? 0 : -1}
+					onClick={() => requestNavigate("page")}
+					onKeyDown={handleTabKeyDown}
+					className={
+						listView === "page"
+							? "border-b-2 border-slate-900 px-3 py-2 text-sm font-semibold text-slate-900"
+							: "border-b-2 border-transparent px-3 py-2 text-sm text-slate-500 hover:text-slate-900"
+					}
+				>
+					{THIS_PAGE_TAB_LABEL}
+					{snapshot.status === "ready" ? (
+						<span aria-hidden="true" className="ml-1 text-xs text-slate-500">
+							({pageRules.length})
+						</span>
+					) : null}
+				</button>
+				<button
+					ref={allTabRef}
+					type="button"
+					role="tab"
+					id="sidepanel-tab-all"
+					aria-label={ALL_RULES_TAB_LABEL}
+					aria-selected={listView === "all"}
+					aria-controls="sidepanel-tabpanel"
+					tabIndex={listView === "all" ? 0 : -1}
+					onClick={() => requestNavigate("all")}
+					onKeyDown={handleTabKeyDown}
+					className={
+						listView === "all"
+							? "border-b-2 border-slate-900 px-3 py-2 text-sm font-semibold text-slate-900"
+							: "border-b-2 border-transparent px-3 py-2 text-sm text-slate-500 hover:text-slate-900"
+					}
+				>
+					{ALL_RULES_TAB_LABEL}
+					{snapshot.status === "ready" ? (
+						<span aria-hidden="true" className="ml-1 text-xs text-slate-500">
+							({ruleCount})
+						</span>
+					) : null}
+				</button>
+			</div>
+
+			{pendingNavigation === null ? null : (
+				<fieldset
+					aria-label={LEAVE_CONFIRMATION_LABEL}
+					className="flex flex-col gap-2 rounded-md bg-amber-50 px-3 py-2"
+				>
+					<p className="text-xs text-amber-900">
+						Leave the editor and discard your unsaved changes?
+					</p>
+					<div className="flex items-center gap-2">
+						<Button
+							size="sm"
+							variant="danger"
+							aria-label={LEAVE_WITHOUT_SAVING_LABEL}
+							onPress={handleConfirmLeave}
+						>
+							{LEAVE_WITHOUT_SAVING_LABEL}
+						</Button>
+						<Button
+							size="sm"
+							variant="secondary"
+							aria-label={KEEP_EDITING_LABEL}
+							onPress={handleCancelLeave}
+						>
+							{KEEP_EDITING_LABEL}
+						</Button>
+					</div>
+				</fieldset>
+			)}
+
 			{errorMessage !== null ? (
 				<div className="flex flex-col gap-2">
 					<p
@@ -582,234 +799,285 @@ export default function App({
 				</div>
 			) : null}
 
-			{editor === null ? (
-				<>
-					<div className="flex items-center justify-between gap-3">
-						<Button
-							size="sm"
-							variant="primary"
-							aria-label={NEW_RULE_LABEL}
-							isDisabled={isSaving}
-							onPress={() => openEditor(null)}
-						>
-							{NEW_RULE_LABEL}
-						</Button>
-						{snapshot.status === "ready" ? (
-							<span className="text-xs text-slate-500">
-								{ruleCount} {ruleCount === 1 ? "rule" : "rules"}
-							</span>
+			<section
+				role="tabpanel"
+				id="sidepanel-tabpanel"
+				aria-labelledby={selectedTabId}
+				className="flex flex-col gap-4"
+			>
+				{editor === null ? (
+					<>
+						<div className="flex items-center justify-between gap-3">
+							<Button
+								size="sm"
+								variant="primary"
+								aria-label={NEW_RULE_LABEL}
+								isDisabled={isSaving}
+								onPress={() => openEditor(null)}
+							>
+								{NEW_RULE_LABEL}
+							</Button>
+							{snapshot.status === "ready" && listView === "all" ? (
+								<span className="text-xs text-slate-500">
+									{ruleCount} {ruleCount === 1 ? "rule" : "rules"}
+								</span>
+							) : null}
+						</div>
+
+						{snapshot.status === "loading" ? (
+							<p
+								className="flex items-center gap-2 text-slate-600"
+								role="status"
+							>
+								<Spinner size="sm" aria-hidden="true" />
+								Loading rules…
+							</p>
 						) : null}
-					</div>
 
-					{snapshot.status === "loading" ? (
-						<p className="flex items-center gap-2 text-slate-600" role="status">
-							<Spinner size="sm" aria-hidden="true" />
-							Loading rules…
-						</p>
-					) : null}
-
-					{snapshot.status === "ready" ? (
-						<>
-							{snapshot.tab.kind === "eligible" ? (
-								<p className="text-xs text-slate-600">
-									Highlighted rules match{" "}
-									<span className="break-all font-mono">
-										{snapshot.tab.tab.origin}
-									</span>
-									.
-								</p>
-							) : (
+						{snapshot.status === "ready" ? (
+							listView === "page" && snapshot.tab.kind !== "eligible" ? (
 								<p className="text-xs text-slate-600" role="status">
-									This page cannot be controlled, so no rule is highlighted.
-									Rule management stays available.
-								</p>
-							)}
-
-							{snapshot.groups.length === 0 ? (
-								<p className="text-slate-600">
-									No rules yet. Create a rule to get started.
+									Page context is unavailable, so no rules are listed here. All
+									rules stays available.
 								</p>
 							) : (
-								<div className="flex flex-col gap-4">
-									{snapshot.groups.map((group, index) => {
-										const headingId = `sidepanel-group-${index}`;
-										return (
-											<section
-												key={group.key}
-												aria-labelledby={headingId}
-												className="flex flex-col gap-2"
-												aria-busy={pending?.kind === "rule" ? true : undefined}
-											>
-												<h2
-													id={headingId}
-													className="break-all text-sm font-semibold"
-												>
-													{group.label}
-												</h2>
-												<ul className="flex flex-col gap-2">
-													{group.rules.map((rule) => {
-														const matching =
-															snapshot.highlightedRuleIds.includes(rule.id);
-														const confirming = confirmingDeleteId === rule.id;
-														const deleting =
-															pending?.kind === "delete" &&
-															pending.ruleId === rule.id;
-														return (
-															<li
-																key={rule.id}
-																data-matching={matching ? "true" : undefined}
-																aria-current={matching ? "true" : undefined}
-																className={
-																	matching
-																		? "flex flex-col gap-2 rounded-md border border-slate-900 bg-slate-50 px-3 py-2"
-																		: "flex flex-col gap-2 rounded-md border border-slate-200 px-3 py-2"
-																}
-															>
-																<div className="flex items-center justify-between gap-3">
-																	<div className="min-w-0">
-																		<p
-																			data-rule-name="true"
-																			className="truncate font-medium"
-																		>
-																			{ruleDisplayName(rule)}
-																		</p>
-																		<p className="break-all font-mono text-xs text-slate-600">
-																			{rule.urlPattern}
-																		</p>
-																		<p className="text-xs text-slate-500">
-																			{rule.enabled ? "Enabled" : "Disabled"}
-																		</p>
-																		{matching ? (
-																			<Chip size="sm" variant="soft">
-																				Matches this page
-																			</Chip>
-																		) : null}
-																	</div>
-																	<div className="flex items-center gap-2">
-																		<Button
-																			size="sm"
-																			variant="secondary"
-																			aria-label={editRuleLabel(rule)}
-																			isDisabled={deleting}
-																			onPress={() => openEditor(rule)}
-																		>
-																			Edit
-																		</Button>
-																		<Button
-																			size="sm"
-																			variant="danger-soft"
-																			aria-label={deleteRuleLabel(rule)}
-																			isDisabled={deleting}
-																			onPress={() =>
-																				setConfirmingDeleteId((current) =>
-																					current === rule.id ? null : rule.id,
-																				)
-																			}
-																		>
-																			Delete
-																		</Button>
-																		<Switch
-																			size="sm"
-																			aria-label={ruleSwitchLabel(
-																				rule.name,
-																				rule.urlPattern,
-																			)}
-																			isSelected={rule.enabled}
-																			isDisabled={
-																				(pending?.kind === "rule" &&
-																					pending.ruleId === rule.id) ||
-																				deleting
-																			}
-																			onChange={(selected: boolean) =>
-																				void handleRuleChange(rule.id, selected)
-																			}
-																		>
-																			<Switch.Content>
-																				<Switch.Control>
-																					<Switch.Thumb />
-																				</Switch.Control>
-																				<span className="sr-only">
-																					{rule.enabled
-																						? "Disable rule"
-																						: "Enable rule"}
-																				</span>
-																			</Switch.Content>
-																		</Switch>
-																	</div>
-																</div>
+								<>
+									{listView === "page" ? (
+										<div className="flex flex-col gap-1">
+											<h2 className="break-all font-mono text-sm font-semibold">
+												{snapshot.tab.kind === "eligible"
+													? snapshot.tab.tab.origin
+													: ""}
+											</h2>
+											<p className="text-xs text-slate-600">
+												{pageRules.length}{" "}
+												{pageRules.length === 1
+													? "rule matches"
+													: "rules match"}{" "}
+												this page.
+											</p>
+										</div>
+									) : snapshot.tab.kind === "eligible" ? (
+										<p className="text-xs text-slate-600">
+											Highlighted rules match{" "}
+											<span className="break-all font-mono">
+												{snapshot.tab.tab.origin}
+											</span>
+											.
+										</p>
+									) : (
+										<p className="text-xs text-slate-600" role="status">
+											This page cannot be controlled, so no rule is highlighted.
+											Rule management stays available.
+										</p>
+									)}
 
-																{confirming ? (
-																	<fieldset
-																		aria-label={`Delete rule ${ruleDisplayName(rule)}`}
-																		className="flex flex-col gap-2 rounded-md bg-red-50 px-3 py-2"
+									{visibleGroups.length === 0 ? (
+										<p className="text-slate-600">
+											{listView === "page"
+												? "No rules match this page."
+												: "No rules yet. Create a rule to get started."}
+										</p>
+									) : (
+										<div className="flex flex-col gap-4">
+											{visibleGroups.map((group, index) => {
+												const headingId = `sidepanel-group-${index}`;
+												return (
+													<section
+														key={group.key}
+														aria-labelledby={headingId}
+														className="flex flex-col gap-2"
+														aria-busy={
+															pending?.kind === "rule" ? true : undefined
+														}
+													>
+														<h2
+															id={headingId}
+															className="break-all text-sm font-semibold"
+														>
+															{group.label}
+														</h2>
+														<ul className="flex flex-col gap-2">
+															{group.rules.map((rule) => {
+																const matching =
+																	snapshot.highlightedRuleIds.includes(rule.id);
+																const confirming =
+																	confirmingDeleteId === rule.id;
+																const deleting =
+																	pending?.kind === "delete" &&
+																	pending.ruleId === rule.id;
+																return (
+																	<li
+																		key={rule.id}
+																		data-matching={
+																			matching ? "true" : undefined
+																		}
+																		aria-current={matching ? "true" : undefined}
+																		className={
+																			matching
+																				? "flex flex-col gap-2 rounded-md border border-slate-900 bg-slate-50 px-3 py-2"
+																				: "flex flex-col gap-2 rounded-md border border-slate-200 px-3 py-2"
+																		}
 																	>
-																		<p className="text-xs text-red-800">
-																			Delete “{ruleDisplayName(rule)}”? It stops
-																			applying on every open page and cannot be
-																			undone here.
-																		</p>
-																		<div className="flex items-center gap-2">
-																			<Button
-																				size="sm"
-																				variant="danger"
-																				aria-label={confirmDeleteLabel(rule)}
-																				isDisabled={deleting}
-																				onPress={() =>
-																					void handleDelete(rule.id)
-																				}
-																			>
-																				{deleting ? "Deleting…" : "Delete rule"}
-																			</Button>
-																			<Button
-																				size="sm"
-																				variant="secondary"
-																				aria-label={cancelDeleteLabel(rule)}
-																				isDisabled={deleting}
-																				onPress={() =>
-																					setConfirmingDeleteId(null)
-																				}
-																			>
-																				Cancel
-																			</Button>
+																		<div className="flex items-center justify-between gap-3">
+																			<div className="min-w-0">
+																				<p
+																					data-rule-name="true"
+																					className="truncate font-medium"
+																				>
+																					{ruleDisplayName(rule)}
+																				</p>
+																				<p className="break-all font-mono text-xs text-slate-600">
+																					{rule.urlPattern}
+																				</p>
+																				<p className="text-xs text-slate-500">
+																					{rule.enabled
+																						? "Enabled"
+																						: "Disabled"}
+																				</p>
+																				{matching ? (
+																					<Chip size="sm" variant="soft">
+																						Matches this page
+																					</Chip>
+																				) : null}
+																			</div>
+																			<div className="flex items-center gap-2">
+																				<Button
+																					size="sm"
+																					variant="secondary"
+																					aria-label={editRuleLabel(rule)}
+																					isDisabled={deleting}
+																					onPress={() => openEditor(rule)}
+																				>
+																					Edit
+																				</Button>
+																				<Button
+																					size="sm"
+																					variant="danger-soft"
+																					aria-label={deleteRuleLabel(rule)}
+																					isDisabled={deleting}
+																					onPress={() =>
+																						setConfirmingDeleteId((current) =>
+																							current === rule.id
+																								? null
+																								: rule.id,
+																						)
+																					}
+																				>
+																					Delete
+																				</Button>
+																				<Switch
+																					size="sm"
+																					aria-label={ruleSwitchLabel(
+																						rule.name,
+																						rule.urlPattern,
+																					)}
+																					isSelected={rule.enabled}
+																					isDisabled={
+																						(pending?.kind === "rule" &&
+																							pending.ruleId === rule.id) ||
+																						deleting
+																					}
+																					onChange={(selected: boolean) =>
+																						void handleRuleChange(
+																							rule.id,
+																							selected,
+																						)
+																					}
+																				>
+																					<Switch.Content>
+																						<Switch.Control>
+																							<Switch.Thumb />
+																						</Switch.Control>
+																						<span className="sr-only">
+																							{rule.enabled
+																								? "Disable rule"
+																								: "Enable rule"}
+																						</span>
+																					</Switch.Content>
+																				</Switch>
+																			</div>
 																		</div>
-																	</fieldset>
-																) : null}
-															</li>
-														);
-													})}
-												</ul>
-											</section>
-										);
-									})}
-								</div>
-							)}
-						</>
-					) : null}
-				</>
-			) : (
-				<>
-					<RuleEditor
-						session={editor}
-						errors={formErrors}
-						externalNotice={externalNotice}
-						revisions={editedRule?.revisions ?? []}
-						revisionSelection={revisionSelection}
-						connected={connected === true}
-						isSaving={isSaving}
-						isReverting={isReverting}
-						onDraftChange={handleDraftChange}
-						onSave={() => void handleSave()}
-						onDiscard={() => void handleDiscard()}
-						onSelectRevision={setRevisionSelection}
-						onRevert={(version) => void handleRevert(version)}
-						onUndo={() => void handleRevert()}
-					/>
-					<p className="text-xs text-slate-500" role="status">
-						CSS changes preview on matching pages immediately. Nothing is stored
-						until you save.
-					</p>
-				</>
-			)}
+
+																		{confirming ? (
+																			<fieldset
+																				aria-label={`Delete rule ${ruleDisplayName(rule)}`}
+																				className="flex flex-col gap-2 rounded-md bg-red-50 px-3 py-2"
+																			>
+																				<p className="text-xs text-red-800">
+																					Delete “{ruleDisplayName(rule)}”? It
+																					stops applying on every open page and
+																					cannot be undone here.
+																				</p>
+																				<div className="flex items-center gap-2">
+																					<Button
+																						size="sm"
+																						variant="danger"
+																						aria-label={confirmDeleteLabel(
+																							rule,
+																						)}
+																						isDisabled={deleting}
+																						onPress={() =>
+																							void handleDelete(rule.id)
+																						}
+																					>
+																						{deleting
+																							? "Deleting…"
+																							: "Delete rule"}
+																					</Button>
+																					<Button
+																						size="sm"
+																						variant="secondary"
+																						aria-label={cancelDeleteLabel(rule)}
+																						isDisabled={deleting}
+																						onPress={() =>
+																							setConfirmingDeleteId(null)
+																						}
+																					>
+																						Cancel
+																					</Button>
+																				</div>
+																			</fieldset>
+																		) : null}
+																	</li>
+																);
+															})}
+														</ul>
+													</section>
+												);
+											})}
+										</div>
+									)}
+								</>
+							)
+						) : null}
+					</>
+				) : (
+					<>
+						<RuleEditor
+							session={editor}
+							errors={formErrors}
+							externalNotice={externalNotice}
+							revisions={editedRule?.revisions ?? []}
+							revisionSelection={revisionSelection}
+							connected={connected === true}
+							isSaving={isSaving}
+							isReverting={isReverting}
+							onDraftChange={handleDraftChange}
+							onSave={() => void handleSave()}
+							onDiscard={() => void handleDiscard()}
+							onBack={handleBackToRules}
+							onSelectRevision={setRevisionSelection}
+							onRevert={(version) => void handleRevert(version)}
+							onUndo={() => void handleRevert()}
+						/>
+						<p className="text-xs text-slate-500" role="status">
+							CSS changes preview on matching pages immediately. Nothing is
+							stored until you save.
+						</p>
+					</>
+				)}
+			</section>
 		</main>
 	);
 }

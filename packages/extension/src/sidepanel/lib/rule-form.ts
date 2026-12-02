@@ -55,6 +55,41 @@ export function ruleDraftFrom(rule: StyleRule): RuleDraft {
 	};
 }
 
+/** Compare every draft field exactly as the form holds it. */
+function draftsEqual(a: RuleDraft, b: RuleDraft): boolean {
+	return (
+		a.name === b.name &&
+		a.urlPattern === b.urlPattern &&
+		a.patternType === b.patternType &&
+		a.css === b.css &&
+		a.enabled === b.enabled &&
+		a.priority === b.priority
+	);
+}
+
+/**
+ * Decide whether a draft has changes worth protecting.
+ *
+ * A create draft compares with the empty form, so any input blocks navigation.
+ * An existing-rule draft compares with the current stored record, so an
+ * external storage update is respected instead of a cached baseline. A stored
+ * rule that disappeared is treated as dirty: the editor already closes itself
+ * in that case, and a confirmation is safer than a silent discard.
+ */
+export function isDraftDirty(
+	draft: RuleDraft,
+	ruleId: string | null,
+	storedRule: StyleRule | undefined,
+): boolean {
+	if (ruleId === null) {
+		return !draftsEqual(draft, emptyRuleDraft());
+	}
+	if (storedRule === undefined) {
+		return true;
+	}
+	return !draftsEqual(draft, ruleDraftFrom(storedRule));
+}
+
 /** A validated draft, or the messages the user must resolve first. */
 export type RuleDraftValidation =
 	| { ok: true; params: UpsertRuleParams }

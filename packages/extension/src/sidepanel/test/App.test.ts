@@ -129,6 +129,31 @@ function queryButton(
 	);
 }
 
+function tab(container: HTMLElement, name: string): HTMLButtonElement {
+	const element = container.querySelector<HTMLButtonElement>(
+		`[role="tab"][aria-label="${name}"]`,
+	);
+	if (element === null) {
+		throw new Error(`No tab named ${name}`);
+	}
+	return element;
+}
+
+async function chooseView(container: HTMLElement, name: string): Promise<void> {
+	await act(async () => {
+		tab(container, name).click();
+	});
+	await flush();
+}
+
+function tabPanel(container: HTMLElement): HTMLElement | null {
+	return container.querySelector<HTMLElement>('[role="tabpanel"]');
+}
+
+function leaveConfirmation(container: HTMLElement): Element | null {
+	return container.querySelector('fieldset[aria-label="Unsaved changes"]');
+}
+
 function toggle(container: HTMLElement, name: string): HTMLInputElement {
 	const element = container.querySelector<HTMLInputElement>(
 		`input[role="switch"][aria-label="${name}"]`,
@@ -352,6 +377,7 @@ describe("grouped rule list", () => {
 		]);
 
 		const { container } = await mount(chrome);
+		await chooseView(container, "All rules");
 
 		expect(groupLabels(container)).toEqual([
 			regexPattern,
@@ -407,6 +433,7 @@ describe("grouped rule list", () => {
 		]);
 
 		const { container } = await mount(chrome);
+		await chooseView(container, "All rules");
 		expect(rowNames(container)).toEqual(["Homepage accent", "Other site"]);
 		expect(matchingRows(container)).toHaveLength(1);
 
@@ -436,6 +463,158 @@ describe("grouped rule list", () => {
 
 		expect(rowNames(container)).toEqual(["Renamed rule"]);
 		expect(toggle(container, "Enable Renamed rule").checked).toBe(false);
+	});
+});
+
+describe("rule list navigation", () => {
+	function navigationRules(): StyleRule[] {
+		return [
+			rule("Page match", {
+				id: "rule-page",
+				urlPattern: "https://example.test/page",
+				patternType: "exact",
+			}),
+			rule("Disabled match", {
+				id: "rule-disabled",
+				enabled: false,
+			}),
+			rule("Other site", {
+				id: "rule-other",
+				urlPattern: "https://other.test/*",
+			}),
+		];
+	}
+
+	it("defaults to This page with the selected tab marked", async () => {
+		const { container } = await mount(chromeWith(navigationRules()));
+
+		const pageTab = tab(container, "This page");
+		const allTab = tab(container, "All rules");
+
+		expect(pageTab.getAttribute("aria-selected")).toBe("true");
+		expect(allTab.getAttribute("aria-selected")).toBe("false");
+		expect(pageTab.tabIndex).toBe(0);
+		expect(allTab.tabIndex).toBe(-1);
+		expect(tabPanel(container)?.getAttribute("aria-labelledby")).toBe(
+			pageTab.id,
+		);
+		// Disabled rules are listed and cascade order is preserved.
+		expect(rowNames(container)).toEqual(["Disabled match", "Page match"]);
+		expect(container.textContent).toContain(ORIGIN);
+		expect(container.textContent).toContain("2 rules match this page.");
+		expect(button(container, "New rule").disabled).toBe(false);
+	});
+
+	it("switches between This page and All rules", async () => {
+		const { container } = await mount(chromeWith(navigationRules()));
+
+		await chooseView(container, "All rules");
+
+		expect(tab(container, "All rules").getAttribute("aria-selected")).toBe(
+			"true",
+		);
+		expect(tab(container, "This page").getAttribute("aria-selected")).toBe(
+			"false",
+		);
+		expect(tab(container, "All rules").tabIndex).toBe(0);
+		expect(tab(container, "This page").tabIndex).toBe(-1);
+		expect(tabPanel(container)?.getAttribute("aria-labelledby")).toBe(
+			tab(container, "All rules").id,
+		);
+		expect(rowNames(container)).toEqual([
+			"Disabled match",
+			"Page match",
+			"Other site",
+		]);
+		expect(container.textContent).toContain("3 rules");
+
+		await chooseView(container, "This page");
+
+		expect(rowNames(container)).toEqual(["Disabled match", "Page match"]);
+	});
+
+	it("moves the tab selection with the arrow, Home, and End keys", async () => {
+		const { container } = await mount(chromeWith(navigationRules()));
+		const pageTab = tab(container, "This page");
+		const allTab = tab(container, "All rules");
+
+		await act(async () => {
+			pageTab.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+			);
+		});
+		expect(allTab.getAttribute("aria-selected")).toBe("true");
+		expect(document.activeElement).toBe(allTab);
+
+		await act(async () => {
+			allTab.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
+			);
+		});
+		expect(pageTab.getAttribute("aria-selected")).toBe("true");
+		expect(document.activeElement).toBe(pageTab);
+
+		await act(async () => {
+			pageTab.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "End", bubbles: true }),
+			);
+		});
+		expect(allTab.getAttribute("aria-selected")).toBe("true");
+
+		await act(async () => {
+			allTab.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+			);
+		});
+		expect(pageTab.getAttribute("aria-selected")).toBe("true");
+	});
+
+	it("shows an explicit empty state when no rule matches the page", async () => {
+		const chrome = chromeWith([
+			rule("Other site", {
+				id: "rule-other",
+				urlPattern: "https://other.test/*",
+			}),
+		]);
+
+		const { container } = await mount(chrome);
+
+		expect(container.textContent).toContain("No rules match this page.");
+		expect(container.textContent).toContain("0 rules match this page.");
+		expect(button(container, "New rule").disabled).toBe(false);
+		expect(rowNames(container)).toEqual([]);
+	});
+
+	it("keeps the selected view across storage and active-tab changes", async () => {
+		const chrome = chromeWith(navigationRules());
+		const { container } = await mount(chrome);
+
+		await chooseView(container, "All rules");
+
+		chrome.setExternal({
+			[RULES_STORAGE_KEY]: [
+				...navigationRules(),
+				rule("Added elsewhere", {
+					id: "rule-added",
+					urlPattern: "https://added.test/*",
+				}),
+			],
+		});
+		await flush();
+
+		expect(tab(container, "All rules").getAttribute("aria-selected")).toBe(
+			"true",
+		);
+		expect(rowNames(container)).toContain("Added elsewhere");
+
+		chrome.activate({ id: 8, active: true, url: "https://other.test/page" });
+		await flush();
+
+		expect(tab(container, "All rules").getAttribute("aria-selected")).toBe(
+			"true",
+		);
+		expect(container.textContent).toContain("https://other.test");
+		expect(rowNames(container)).toContain("Other site");
 	});
 });
 
@@ -511,6 +690,7 @@ describe("empty, unavailable, and failure states", () => {
 		const chrome = chromeWith([]);
 
 		const { container } = await mount(chrome);
+		await chooseView(container, "All rules");
 
 		expect(container.textContent).toContain(
 			"No rules yet. Create a rule to get started.",
@@ -538,9 +718,14 @@ describe("empty, unavailable, and failure states", () => {
 
 		const { container } = await mount(chrome, bridge);
 
-		expect(container.textContent).toContain("This page cannot be controlled");
-		expect(matchingRows(container)).toHaveLength(0);
+		expect(container.textContent).toContain("Page context is unavailable");
+		expect(container.textContent).toContain("no rules are listed here");
+		expect(rowNames(container)).toEqual([]);
+
+		await chooseView(container, "All rules");
+
 		expect(rowNames(container)).toEqual(["Fixture rule"]);
+		expect(matchingRows(container)).toHaveLength(0);
 		expect(toggle(container, "Enable Fixture rule").disabled).toBe(false);
 	});
 
@@ -758,6 +943,204 @@ describe("rule create and edit form", () => {
 			css: "body { color: green; }",
 		});
 		expect(container.querySelector('[data-external-change="true"]')).toBeNull();
+	});
+});
+
+describe("editor navigation guard", () => {
+	it("closes a clean editor immediately from Back to rules", async () => {
+		const chrome = chromeWith([rule()]);
+		const bridge = new FakeUserControlBridge();
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			button(container, "Back to rules").click();
+		});
+		await flush();
+
+		expect(leaveConfirmation(container)).toBeNull();
+		expect(queryButton(container, "Save rule")).toBeNull();
+		expect(rowNames(container)).toEqual(["Fixture rule"]);
+		expect(bridge.calls.upserts).toEqual([]);
+	});
+
+	it("asks before leaving a dirty editor from Back to rules", async () => {
+		const chrome = chromeWith([rule()]);
+		const bridge = new FakeUserControlBridge();
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			typeInto(textarea(container, "CSS"), "body { color: green; }");
+		});
+		await wait(80);
+		await act(async () => {
+			button(container, "Back to rules").click();
+		});
+
+		expect(leaveConfirmation(container)).not.toBeNull();
+		expect(container.textContent).toContain("discard your unsaved changes");
+		expect(queryButton(container, "Save rule")).not.toBeNull();
+		expect(textarea(container, "CSS").value).toBe("body { color: green; }");
+		expect(previewEntry(chrome)).toEqual({
+			"rule-a": { css: "body { color: green; }", baseVersion: 1 },
+		});
+		expect(bridge.calls.upserts).toEqual([]);
+	});
+
+	it("keeps the editor, draft, and preview when leaving is cancelled", async () => {
+		const chrome = chromeWith([rule()]);
+		const bridge = new FakeUserControlBridge();
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			typeInto(textarea(container, "CSS"), "body { color: teal; }");
+		});
+		await wait(80);
+		await act(async () => {
+			button(container, "Back to rules").click();
+		});
+		await act(async () => {
+			button(container, "Keep editing").click();
+		});
+		await flush();
+
+		expect(leaveConfirmation(container)).toBeNull();
+		expect(queryButton(container, "Save rule")).not.toBeNull();
+		expect(textarea(container, "CSS").value).toBe("body { color: teal; }");
+		expect(previewEntry(chrome)).toEqual({
+			"rule-a": { css: "body { color: teal; }", baseVersion: 1 },
+		});
+		expect(bridge.calls.upserts).toEqual([]);
+	});
+
+	it("discards the draft and preview when leaving is confirmed", async () => {
+		const chrome = chromeWith([rule()]);
+		const bridge = new FakeUserControlBridge();
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			typeInto(textarea(container, "CSS"), "body { color: pink; }");
+		});
+		await wait(80);
+		await act(async () => {
+			button(container, "Back to rules").click();
+		});
+		await act(async () => {
+			button(container, "Leave without saving").click();
+		});
+		await flush();
+
+		expect(leaveConfirmation(container)).toBeNull();
+		expect(queryButton(container, "Save rule")).toBeNull();
+		expect(rowNames(container)).toEqual(["Fixture rule"]);
+		expect(previewEntry(chrome)).toEqual({});
+		expect(bridge.calls.upserts).toEqual([]);
+		expect(chrome.data[RULES_STORAGE_KEY]).toMatchObject([
+			{ id: "rule-a", css: "body { color: red; }" },
+		]);
+	});
+
+	it("routes the view tabs through the same guard", async () => {
+		const chrome = chromeWith([
+			rule("Fixture rule"),
+			rule("Other site", {
+				id: "rule-other",
+				urlPattern: "https://other.test/*",
+			}),
+		]);
+		const bridge = new FakeUserControlBridge();
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			typeInto(textarea(container, "CSS"), "body { color: olive; }");
+		});
+		await wait(80);
+		await chooseView(container, "All rules");
+
+		expect(leaveConfirmation(container)).not.toBeNull();
+		expect(queryButton(container, "Save rule")).not.toBeNull();
+		expect(tab(container, "All rules").getAttribute("aria-selected")).toBe(
+			"false",
+		);
+		expect(previewEntry(chrome)).toEqual({
+			"rule-a": { css: "body { color: olive; }", baseVersion: 1 },
+		});
+
+		await act(async () => {
+			button(container, "Keep editing").click();
+		});
+		await flush();
+
+		expect(tab(container, "All rules").getAttribute("aria-selected")).toBe(
+			"false",
+		);
+		expect(textarea(container, "CSS").value).toBe("body { color: olive; }");
+
+		await chooseView(container, "All rules");
+		await act(async () => {
+			button(container, "Leave without saving").click();
+		});
+		await flush();
+
+		expect(tab(container, "All rules").getAttribute("aria-selected")).toBe(
+			"true",
+		);
+		expect(leaveConfirmation(container)).toBeNull();
+		expect(queryButton(container, "Save rule")).toBeNull();
+		expect(rowNames(container)).toEqual(["Fixture rule", "Other site"]);
+		expect(previewEntry(chrome)).toEqual({});
+	});
+
+	it("protects a create form once it has input", async () => {
+		const chrome = chromeWith([]);
+		const bridge = new FakeUserControlBridge();
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "New rule").click();
+		});
+		await act(async () => {
+			button(container, "Back to rules").click();
+		});
+		await flush();
+
+		// An untouched create form leaves without a confirmation.
+		expect(leaveConfirmation(container)).toBeNull();
+		expect(queryButton(container, "Save rule")).toBeNull();
+
+		await act(async () => {
+			button(container, "New rule").click();
+		});
+		await act(async () => {
+			typeInto(input(container, "Rule name"), "Unsaved draft");
+		});
+		await act(async () => {
+			button(container, "Back to rules").click();
+		});
+
+		expect(leaveConfirmation(container)).not.toBeNull();
+		expect(input(container, "Rule name").value).toBe("Unsaved draft");
+		expect(bridge.calls.upserts).toEqual([]);
 	});
 });
 

@@ -34,9 +34,18 @@ export default defineManifest({
 	},
 	content_scripts: [
 		{
-			js: ["src/content/main.ts"],
+			// The `.iife` filename convention makes CRXJS emit a standalone
+			// script that Chrome executes directly at `document_start`.
+			js: ["src/content/main.iife.ts"],
 			matches: ["http://*/*", "https://*/*"],
 			run_at: "document_start",
+		},
+		{
+			// A loader-based entry keeps the floating-control UI out of the
+			// `document_start` path and preserves Vite HMR for UI development.
+			js: ["src/content/ui.ts"],
+			matches: ["http://*/*", "https://*/*"],
+			run_at: "document_idle",
 		},
 	],
 	side_panel: {

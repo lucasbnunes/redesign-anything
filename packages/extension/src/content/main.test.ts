@@ -72,7 +72,7 @@ describe("content main entry", () => {
 			{ storage: window.localStorage, origin: ORIGIN, url: URL },
 		);
 
-		await import("./main");
+		await import("./main.iife");
 
 		const styles = Array.from(
 			document.documentElement.querySelectorAll<HTMLStyleElement>(
@@ -83,9 +83,9 @@ describe("content main entry", () => {
 		expect(styles[0]?.getAttribute(REDESIGN_ID_ATTRIBUTE)).toBe("rule-cached");
 		expect(styles[0]?.textContent).toBe("body { color: teal; }");
 
-		// The removed demonstration mount must not return. The eligible cached
-		// rule registers a body waiter, but no UI code is imported and no control
-		// is mounted before the document body exists.
+		// The removed demonstration mount must not return. An eligible cached
+		// rule publishes control state, but no UI code is imported and no
+		// control is mounted in the document-start path.
 		expect(document.querySelector("#crxjs-app")).toBeNull();
 		expect(document.querySelector("[data-reactroot]")).toBeNull();
 		expect(document.querySelector(HOST_SELECTOR)).toBeNull();

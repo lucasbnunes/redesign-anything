@@ -14,6 +14,7 @@ import {
 	MAX_SIDE_PANEL_ERROR_LENGTH,
 	SidePanelStateController,
 	selectHighlightedRuleIds,
+	selectPageRules,
 } from "../lib/sidepanel-state";
 import { makeRule, ScriptedSidePanelAdapter } from "./fakes";
 
@@ -228,6 +229,60 @@ describe("active-tab highlighting", () => {
 	it("highlights nothing when the tab context is unavailable", () => {
 		expect(
 			selectHighlightedRuleIds([makeRule()], {
+				kind: "unavailable",
+				reason: "unsupported-url",
+			}),
+		).toEqual([]);
+	});
+});
+
+describe("page rule selection", () => {
+	it("selects every matching non-deleted rule in cascade order", () => {
+		const rules = [
+			makeRule({
+				id: "rule-exact",
+				urlPattern: "https://example.test/page",
+				patternType: "exact",
+			}),
+			makeRule({
+				id: "rule-urlpattern",
+				urlPattern: "https://example.test/:id",
+				patternType: "urlpattern",
+			}),
+			makeRule({
+				id: "rule-prefix",
+				urlPattern: "https://example.test/",
+				patternType: "prefix",
+			}),
+			makeRule({ id: "rule-glob" }),
+			makeRule({ id: "rule-priority", priority: -1 }),
+			makeRule({ id: "rule-disabled", enabled: false }),
+			makeRule({ id: "rule-deleted", deletedAt: 1_700_000_000_500 }),
+			makeRule({
+				id: "rule-elsewhere",
+				urlPattern: "https://other.test/*",
+			}),
+		];
+
+		expect(
+			selectPageRules(rules, {
+				kind: "eligible",
+				tab: { tabId: 7, url: URL, origin: ORIGIN },
+			}).map((rule) => rule.id),
+		).toEqual([
+			// Lower priority first, then tier, then pattern length, then ID.
+			"rule-priority",
+			"rule-disabled",
+			"rule-glob",
+			"rule-prefix",
+			"rule-urlpattern",
+			"rule-exact",
+		]);
+	});
+
+	it("selects no rules when the tab context is unavailable", () => {
+		expect(
+			selectPageRules([makeRule()], {
 				kind: "unavailable",
 				reason: "unsupported-url",
 			}),

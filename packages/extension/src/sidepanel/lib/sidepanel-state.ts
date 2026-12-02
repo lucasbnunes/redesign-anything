@@ -181,16 +181,17 @@ export function groupRules(
 }
 
 /**
- * Select the IDs of rules whose pattern matches the active tab URL.
+ * Select the non-deleted rules whose pattern matches the active tab URL.
  *
- * Disabled rules are included: the highlight shows what targets this page, and
+ * Disabled rules are included: the page view lists what targets this page, and
  * the switch is what tells the user whether it is applied. An unavailable tab
- * context highlights nothing. Cascade order keeps the result deterministic.
+ * context selects nothing. Cascade order keeps the result deterministic, so the
+ * page list and the highlight can never disagree.
  */
-export function selectHighlightedRuleIds(
+export function selectPageRules(
 	rules: readonly StyleRule[],
 	tab: SidePanelTabContext,
-): string[] {
+): StyleRule[] {
 	if (tab.kind !== "eligible") {
 		return [];
 	}
@@ -199,8 +200,20 @@ export function selectHighlightedRuleIds(
 		.filter(
 			(rule) => rule.deletedAt === undefined && matchesUrl(rule, tab.tab.url),
 		)
-		.sort(compareCascadeOrder)
-		.map((rule) => rule.id);
+		.sort(compareCascadeOrder);
+}
+
+/**
+ * Select the IDs of rules whose pattern matches the active tab URL.
+ *
+ * This is the page-rule selector mapped to IDs, so the highlight shows exactly
+ * the rules the This page view lists.
+ */
+export function selectHighlightedRuleIds(
+	rules: readonly StyleRule[],
+	tab: SidePanelTabContext,
+): string[] {
+	return selectPageRules(rules, tab).map((rule) => rule.id);
 }
 
 /** Construction options for {@link SidePanelStateController}. */

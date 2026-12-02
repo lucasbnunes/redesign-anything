@@ -105,6 +105,13 @@ Always load the unpacked extension from `packages/extension/dist`. That director
 
 For live development, run `npm run dev` from the repository root. The development server writes the extension build to `packages/extension/dist`; keep the unpacked extension loaded from that directory.
 
+### Content-script development
+
+The extension has two content-script entries with different development behavior:
+
+- `src/content/main.iife.ts` is the standalone injector entry. CRXJS builds it as one IIFE file and the manifest references that file directly, so no asynchronous loader delays it at `document_start`. This entry has no in-place Vite HMR. After you change it, the server rebuilds the file, and you must reload the page to run the new injector.
+- `src/content/ui.ts` is the floating-control entry. It uses the CRXJS loader, so it keeps Vite HMR during development. A change to the control UI appears without a page reload.
+
 ## Project Structure
 
 ```text

@@ -3,6 +3,18 @@
 <head>
 	<meta charset="utf-8">
 	<title>Redesign Anything verification fixture</title>
+	<script>
+		// First ordinary page script. The standalone `document_start` injector
+		// restores the cached rules before any page script runs, so this
+		// snapshot proves that the style elements already exist at this point.
+		// A loader-delayed injector leaves the list empty on a warm-cache load.
+		window.__verifyFirstScript = {
+			at: Math.round(performance.now()),
+			styleIds: [...document.querySelectorAll("style[data-redesign-id]")].map(
+				(element) => element.getAttribute("data-redesign-id"),
+			),
+		};
+	</script>
 	<style>
 		/* Inline stylesheet: pruned from inspect_dom, used for computed-style probes. */
 		.computed-styled {

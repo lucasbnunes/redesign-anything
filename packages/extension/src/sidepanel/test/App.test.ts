@@ -6,8 +6,11 @@
  * mutation assertion checks the bridge call instead of an optimistic render.
  */
 
+import { StateEffect } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import type { StyleRule } from "@redesign-anything/shared";
 import { act, createElement } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { UpsertRuleParams } from "../../user-control";
@@ -194,14 +197,54 @@ function input(container: HTMLElement, name: string): HTMLInputElement {
 	return element;
 }
 
-function textarea(container: HTMLElement, name: string): HTMLTextAreaElement {
-	const element = container.querySelector<HTMLTextAreaElement>(
-		`textarea[aria-label="${name}"]`,
-	);
-	if (element === null) {
-		throw new Error(`No textarea named ${name}`);
+/** The CodeMirror view behind the CSS editing surface. */
+function cssEditor(container: HTMLElement): EditorView {
+	const content = container.querySelector<HTMLElement>('[aria-label="CSS"]');
+	if (content === null) {
+		throw new Error("No CSS editing surface");
 	}
-	return element;
+	const view = EditorView.findFromDOM(content);
+	if (view === null) {
+		throw new Error("No EditorView behind the CSS editing surface");
+	}
+	return view;
+}
+
+/** Read the draft CSS from the editing surface. */
+function cssValue(container: HTMLElement): string {
+	return cssEditor(container).state.doc.toString();
+}
+
+/**
+ * Replace the draft CSS through the editor state, the way a user edit lands.
+ *
+ * The DOM suite does not emulate keystrokes: user typing is covered in the
+ * Playwright check, while this driver keeps the form-flow assertions exact.
+ */
+function typeCss(container: HTMLElement, value: string): void {
+	const view = cssEditor(container);
+	// A user edit reaches React during the dispatch. Flush it before the next
+	// field in the same test step reads the draft, as a real input event does.
+	flushSync(() => {
+		view.dispatch({
+			changes: { from: 0, to: view.state.doc.length, insert: value },
+		});
+	});
+}
+
+/** Count later document replacements on the current editor view. */
+function countDocChanges(view: EditorView): () => number {
+	let count = 0;
+	view.dispatch({
+		effects: StateEffect.appendConfig.of(
+			EditorView.updateListener.of((update) => {
+				if (update.docChanged) {
+					count += 1;
+				}
+			}),
+		),
+	});
+	return () => count;
 }
 
 function selectField(container: HTMLElement, name: string): HTMLSelectElement {
@@ -220,15 +263,11 @@ function selectField(container: HTMLElement, name: string): HTMLSelectElement {
  * React tracks the DOM value through its own descriptor, so the test must call
  * the native setter before it dispatches the input event.
  */
-function typeInto(
-	element: HTMLInputElement | HTMLTextAreaElement,
-	value: string,
-): void {
-	const prototype =
-		element instanceof HTMLTextAreaElement
-			? HTMLTextAreaElement.prototype
-			: HTMLInputElement.prototype;
-	const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+function typeInto(element: HTMLInputElement, value: string): void {
+	const setter = Object.getOwnPropertyDescriptor(
+		HTMLInputElement.prototype,
+		"value",
+	)?.set;
 	setter?.call(element, value);
 	element.dispatchEvent(new Event("input", { bubbles: true }));
 }
@@ -770,7 +809,7 @@ describe("rule create and edit form", () => {
 			typeInto(input(container, "Rule name"), "Homepage accent");
 			typeInto(input(container, "URL pattern"), "https://example.test/page");
 			chooseOption(selectField(container, "Pattern type"), "exact");
-			typeInto(textarea(container, "CSS"), "body { color: teal; }");
+			typeCss(container, "body { color: teal; }");
 			typeInto(input(container, "Priority"), "7");
 		});
 		await act(async () => {
@@ -820,7 +859,7 @@ describe("rule create and edit form", () => {
 			typeInto(input(container, "Rule name"), "Broken pattern");
 			typeInto(input(container, "URL pattern"), "(");
 			chooseOption(selectField(container, "Pattern type"), "regex");
-			typeInto(textarea(container, "CSS"), "body { color: red; }");
+			typeCss(container, "body { color: red; }");
 		});
 		await act(async () => {
 			button(container, "Save rule").click();
@@ -876,7 +915,7 @@ describe("rule create and edit form", () => {
 		expect(container.textContent).toContain("Version 2");
 
 		await act(async () => {
-			typeInto(textarea(container, "CSS"), "body { color: blue; }");
+			typeCss(container, "body { color: blue; }");
 		});
 		await act(async () => {
 			button(container, "Save rule").click();
@@ -901,7 +940,7 @@ describe("rule create and edit form", () => {
 			button(container, "Edit Fixture rule").click();
 		});
 		await act(async () => {
-			typeInto(textarea(container, "CSS"), "body { color: green; }");
+			typeCss(container, "body { color: green; }");
 		});
 		await wait(80);
 
@@ -923,7 +962,7 @@ describe("rule create and edit form", () => {
 		expect(notice?.textContent).toContain("changed outside the editor");
 		expect(container.textContent).toContain("Version 2");
 		// The draft is kept and the preview follows the new baseline.
-		expect(textarea(container, "CSS").value).toBe("body { color: green; }");
+		expect(cssValue(container)).toBe("body { color: green; }");
 		expect(previewEntry(chrome)).toEqual({
 			"rule-a": { css: "body { color: green; }", baseVersion: 2 },
 		});
@@ -977,7 +1016,7 @@ describe("editor navigation guard", () => {
 			button(container, "Edit Fixture rule").click();
 		});
 		await act(async () => {
-			typeInto(textarea(container, "CSS"), "body { color: green; }");
+			typeCss(container, "body { color: green; }");
 		});
 		await wait(80);
 		await act(async () => {
@@ -987,7 +1026,7 @@ describe("editor navigation guard", () => {
 		expect(leaveConfirmation(container)).not.toBeNull();
 		expect(container.textContent).toContain("discard your unsaved changes");
 		expect(queryButton(container, "Save rule")).not.toBeNull();
-		expect(textarea(container, "CSS").value).toBe("body { color: green; }");
+		expect(cssValue(container)).toBe("body { color: green; }");
 		expect(previewEntry(chrome)).toEqual({
 			"rule-a": { css: "body { color: green; }", baseVersion: 1 },
 		});
@@ -1004,7 +1043,7 @@ describe("editor navigation guard", () => {
 			button(container, "Edit Fixture rule").click();
 		});
 		await act(async () => {
-			typeInto(textarea(container, "CSS"), "body { color: teal; }");
+			typeCss(container, "body { color: teal; }");
 		});
 		await wait(80);
 		await act(async () => {
@@ -1017,7 +1056,7 @@ describe("editor navigation guard", () => {
 
 		expect(leaveConfirmation(container)).toBeNull();
 		expect(queryButton(container, "Save rule")).not.toBeNull();
-		expect(textarea(container, "CSS").value).toBe("body { color: teal; }");
+		expect(cssValue(container)).toBe("body { color: teal; }");
 		expect(previewEntry(chrome)).toEqual({
 			"rule-a": { css: "body { color: teal; }", baseVersion: 1 },
 		});
@@ -1034,7 +1073,7 @@ describe("editor navigation guard", () => {
 			button(container, "Edit Fixture rule").click();
 		});
 		await act(async () => {
-			typeInto(textarea(container, "CSS"), "body { color: pink; }");
+			typeCss(container, "body { color: pink; }");
 		});
 		await wait(80);
 		await act(async () => {
@@ -1071,7 +1110,7 @@ describe("editor navigation guard", () => {
 			button(container, "Edit Fixture rule").click();
 		});
 		await act(async () => {
-			typeInto(textarea(container, "CSS"), "body { color: olive; }");
+			typeCss(container, "body { color: olive; }");
 		});
 		await wait(80);
 		await chooseView(container, "All rules");
@@ -1093,7 +1132,7 @@ describe("editor navigation guard", () => {
 		expect(tab(container, "All rules").getAttribute("aria-selected")).toBe(
 			"false",
 		);
-		expect(textarea(container, "CSS").value).toBe("body { color: olive; }");
+		expect(cssValue(container)).toBe("body { color: olive; }");
 
 		await chooseView(container, "All rules");
 		await act(async () => {
@@ -1157,10 +1196,10 @@ describe("CSS preview lifecycle", () => {
 			button(container, "Edit Fixture rule").click();
 		});
 		await act(async () => {
-			typeInto(textarea(container, "CSS"), "body { color: o");
+			typeCss(container, "body { color: o");
 		});
 		await act(async () => {
-			typeInto(textarea(container, "CSS"), "body { color: orange; }");
+			typeCss(container, "body { color: orange; }");
 		});
 		await wait(300);
 
@@ -1192,7 +1231,7 @@ describe("CSS preview lifecycle", () => {
 			button(container, "Edit Fixture rule").click();
 		});
 		await act(async () => {
-			typeInto(textarea(container, "CSS"), "body { color: brown; }");
+			typeCss(container, "body { color: brown; }");
 		});
 		await wait(100);
 		expect(order).toEqual(["preview"]);
@@ -1223,7 +1262,7 @@ describe("CSS preview lifecycle", () => {
 			button(container, "Edit Fixture rule").click();
 		});
 		await act(async () => {
-			typeInto(textarea(container, "CSS"), "body { color: pink; }");
+			typeCss(container, "body { color: pink; }");
 		});
 		await wait(100);
 		expect(previewEntry(chrome)).toEqual({
@@ -1252,7 +1291,7 @@ describe("CSS preview lifecycle", () => {
 		});
 		for (const css of ["body {", "body { color:", "body { color: navy; }"]) {
 			await act(async () => {
-				typeInto(textarea(container, "CSS"), css);
+				typeCss(container, css);
 			});
 			await wait(60);
 		}
@@ -1571,5 +1610,157 @@ describe("revision history and rollback", () => {
 		expect(
 			container.querySelector('[data-external-change="true"]'),
 		).not.toBeNull();
+	});
+});
+
+describe("editor session replacement", () => {
+	it("opens the next rule with its own document", async () => {
+		const chrome = chromeWith([
+			rule("Fixture rule"),
+			rule("Second rule", {
+				id: "rule-b",
+				css: "a { color: blue; }",
+			}),
+		]);
+		const bridge = new FakeUserControlBridge();
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		expect(cssValue(container)).toBe("body { color: red; }");
+
+		await act(async () => {
+			button(container, "Back to rules").click();
+		});
+		await flush();
+		await act(async () => {
+			button(container, "Edit Second rule").click();
+		});
+
+		// One surface, seeded from the newly opened rule, with no leak from the
+		// previous session.
+		expect(container.querySelectorAll('[aria-label="CSS"]')).toHaveLength(1);
+		expect(cssValue(container)).toBe("a { color: blue; }");
+		expect(bridge.calls.upserts).toEqual([]);
+		expect(previewEntry(chrome)).toEqual({});
+	});
+
+	it("keeps the committed document after save without rewriting it", async () => {
+		const chrome = chromeWith([rule()]);
+		const bridge = new FakeUserControlBridge();
+		bridge.upsertHandler = async (params) => {
+			const committed = commitUpsert(chrome, params, 2);
+			return upsertRuleResponse(committed);
+		};
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			typeCss(container, "body { color: silver; }");
+		});
+		await wait(100);
+
+		const docChanges = countDocChanges(cssEditor(container));
+
+		await act(async () => {
+			button(container, "Save rule").click();
+		});
+		await flush();
+		await wait(80);
+
+		// The post-save session carries the same CSS, so the value comparison
+		// makes the replacement a no-op instead of an update loop.
+		expect(docChanges()).toBe(0);
+		expect(cssValue(container)).toBe("body { color: silver; }");
+		expect(previewEntry(chrome)).toEqual({});
+		expect(bridge.calls.upserts).toHaveLength(1);
+	});
+
+	it("keeps the draft document when Undo restores another version", async () => {
+		const chrome = chromeWith([historyRule()]);
+		const bridge = connectedBridge();
+		bridge.revertHandler = async (params) => {
+			const ruleId = (params as { ruleId: string }).ruleId;
+			const restored = makeRule({
+				id: ruleId,
+				version: 4,
+				updatedAt: Date.UTC(2023, 10, 14, 13, 0),
+				css: "body { color: navy; }",
+				revisions: [
+					...(historyRule().revisions ?? []),
+					{
+						version: 4,
+						createdAt: Date.UTC(2023, 10, 14, 13, 0),
+						summary: "Reverted CSS",
+					},
+				],
+			});
+			chrome.setExternal({ [RULES_STORAGE_KEY]: [restored] });
+			return revertRuleResponse(ruleId);
+		};
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			typeCss(container, "body { color: gold; }");
+		});
+		await wait(80);
+
+		const docChanges = countDocChanges(cssEditor(container));
+
+		await act(async () => {
+			button(container, "Undo last CSS change").click();
+		});
+		await flush();
+		await wait(80);
+
+		// The restored version moves the baseline, not the open draft.
+		expect(docChanges()).toBe(0);
+		expect(cssValue(container)).toBe("body { color: gold; }");
+		expect(container.textContent).toContain("Version 4");
+		expect(
+			container.querySelector('[data-external-change="true"]'),
+		).not.toBeNull();
+		expect(previewEntry(chrome)).toEqual({
+			"rule-a": { css: "body { color: gold; }", baseVersion: 4 },
+		});
+		expect(bridge.calls.upserts).toEqual([]);
+	});
+
+	it("closes on discard and reopens the committed document", async () => {
+		const chrome = chromeWith([rule()]);
+		const bridge = new FakeUserControlBridge();
+
+		const { container } = await mount(chrome, bridge);
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+		await act(async () => {
+			typeCss(container, "body { color: pink; }");
+		});
+		await wait(100);
+		await act(async () => {
+			button(container, "Discard changes").click();
+		});
+		await flush();
+
+		expect(container.querySelector('[aria-label="CSS"]')).toBeNull();
+		expect(previewEntry(chrome)).toEqual({});
+
+		await act(async () => {
+			button(container, "Edit Fixture rule").click();
+		});
+
+		expect(cssValue(container)).toBe("body { color: red; }");
+		expect(bridge.calls.upserts).toEqual([]);
 	});
 });

@@ -16,6 +16,7 @@ import { Button } from "@heroui/react/button";
 import { Switch } from "@heroui/react/switch";
 import type { PatternType, RuleRevision } from "@redesign-anything/shared";
 import { MAX_RULE_REVISIONS } from "@redesign-anything/shared";
+import CssCodeEditor from "./CssCodeEditor";
 import type { RuleDraft } from "./lib/rule-form";
 import { RULE_PATTERN_TYPES } from "./lib/rule-form";
 
@@ -310,17 +311,12 @@ export default function RuleEditor({
 			</div>
 
 			<div className={FIELD_WRAPPER_CLASS}>
-				<label className={FIELD_LABEL_CLASS} htmlFor="sidepanel-rule-css">
-					{RULE_CSS_LABEL}
-				</label>
-				<textarea
-					id="sidepanel-rule-css"
-					aria-label={RULE_CSS_LABEL}
-					className={`${FIELD_CLASS} font-mono`}
-					rows={8}
+				<span className={FIELD_LABEL_CLASS}>{RULE_CSS_LABEL}</span>
+				<CssCodeEditor
 					value={draft.css}
-					disabled={disabled}
-					onChange={(event) => update({ css: event.target.value })}
+					onChange={(css) => update({ css })}
+					ariaLabel={RULE_CSS_LABEL}
+					readOnly={disabled}
 				/>
 			</div>
 

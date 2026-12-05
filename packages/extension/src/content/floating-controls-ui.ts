@@ -1,20 +1,3 @@
-/**
- * Floating-control lifecycle manager for the `document_idle` UI entry.
- *
- * The manager receives precomputed eligibility state from the injector
- * entry's DOM-event bridge. It owns four guarantees:
- *
- * 1. It never evaluates rule data itself; `eligible` arrives ready to apply.
- * 2. The view chunk is loaded with one dynamic import per document, and only
- *    after `document.body` exists.
- * 3. A generation token protects every mount, so a late import cannot mount
- *    stale UI after ineligibility or disposal.
- * 4. Unmount always disposes the mounted handle.
- *
- * The module has no React import; the view is reachable only through the
- * injected loader (the default being a dynamic import).
- */
-
 import { createUserControlClient } from "../user-control";
 import type {
 	FloatingToggleBridge,
@@ -48,12 +31,6 @@ export interface FloatingControlsOptions {
 	createBridge?: () => FloatingToggleBridge;
 }
 
-/**
- * Load the real view module.
- *
- * The mapping keeps the public module shape stable while the view exports its
- * mount function directly.
- */
 async function loadFloatingToggleView(): Promise<FloatingToggleModule> {
 	const view = await import("./views/FloatingToggle.tsx");
 	return { mount: view.mountFloatingToggle };
@@ -187,13 +164,7 @@ export class FloatingControls {
 	async #loadAndMount(generation: number): Promise<void> {
 		let module = this.#module;
 		if (module === null) {
-			try {
-				module = await this.#loadModule();
-			} catch {
-				// A failed lazy load leaves the page usable and allows a later
-				// update to retry the import.
-				return;
-			}
+			module = await this.#loadModule();
 		}
 
 		if (!this.#isCurrent(generation)) {

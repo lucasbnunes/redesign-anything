@@ -1,17 +1,3 @@
-/**
- * The DOM-event bridge between the `document_start` injector entry and the
- * `document_idle` UI entry.
- *
- * Both entries run in the same isolated world and share the page DOM, so a
- * pair of CustomEvents carries the floating control's eligibility state
- * without sharing module instances. The payload is deliberately minimal:
- * `origin`, `paused`, and `eligible` only. Rule lists, CSS, and URL patterns
- * stay out of a page-readable surface.
- *
- * The module is UI-free, so the injector entry can import it without pulling
- * React or view code into the startup bundle.
- */
-
 /** The event that publishes the floating control's current state. */
 export const CONTROL_STATE_EVENT = "redesign-anything:control-state";
 
@@ -70,17 +56,13 @@ function dispatch(
 	name: string,
 	detail?: ControlState,
 ): void {
-	try {
-		const EventConstructor =
-			typeof CustomEvent === "function" ? CustomEvent : Event;
-		target.dispatchEvent(
-			detail === undefined
-				? new EventConstructor(name)
-				: new EventConstructor(name, { detail }),
-		);
-	} catch {
-		// A hostile page listener must not break the injector or the UI entry.
-	}
+	const EventConstructor =
+		typeof CustomEvent === "function" ? CustomEvent : Event;
+	target.dispatchEvent(
+		detail === undefined
+			? new EventConstructor(name)
+			: new EventConstructor(name, { detail }),
+	);
 }
 
 /**

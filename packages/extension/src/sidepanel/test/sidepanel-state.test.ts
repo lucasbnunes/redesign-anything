@@ -270,7 +270,6 @@ describe("page rule selection", () => {
 				tab: { tabId: 7, url: URL, origin: ORIGIN },
 			}).map((rule) => rule.id),
 		).toEqual([
-			// Lower priority first, then tier, then pattern length, then ID.
 			"rule-priority",
 			"rule-disabled",
 			"rule-glob",

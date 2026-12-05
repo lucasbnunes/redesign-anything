@@ -1,10 +1,3 @@
-/**
- * Theme provider contract tests.
- *
- * The provider follows the OS color-scheme preference because there is no
- * theme switcher yet. These tests drive the preference directly and check the
- * document class, the data attribute, and the reactive update.
- */
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

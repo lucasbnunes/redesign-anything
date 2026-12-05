@@ -1,10 +1,3 @@
-/**
- * Rule form draft tests.
- *
- * Dirty detection decides whether navigation must confirm before it discards a
- * draft, so it is pure and compared field by field against the current stored
- * record or the empty create form.
- */
 import { describe, expect, it } from "vitest";
 import { emptyRuleDraft, isDraftDirty, ruleDraftFrom } from "../lib/rule-form";
 import { makeRule } from "./fakes";

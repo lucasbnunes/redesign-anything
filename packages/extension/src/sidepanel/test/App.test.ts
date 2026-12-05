@@ -197,7 +197,6 @@ function input(container: HTMLElement, name: string): HTMLInputElement {
 	return element;
 }
 
-/** The CodeMirror view behind the CSS editing surface. */
 function cssEditor(container: HTMLElement): EditorView {
 	const content = container.querySelector<HTMLElement>('[aria-label="CSS"]');
 	if (content === null) {
@@ -210,21 +209,12 @@ function cssEditor(container: HTMLElement): EditorView {
 	return view;
 }
 
-/** Read the draft CSS from the editing surface. */
 function cssValue(container: HTMLElement): string {
 	return cssEditor(container).state.doc.toString();
 }
 
-/**
- * Replace the draft CSS through the editor state, the way a user edit lands.
- *
- * The DOM suite does not emulate keystrokes: user typing is covered in the
- * Playwright check, while this driver keeps the form-flow assertions exact.
- */
 function typeCss(container: HTMLElement, value: string): void {
 	const view = cssEditor(container);
-	// A user edit reaches React during the dispatch. Flush it before the next
-	// field in the same test step reads the draft, as a real input event does.
 	flushSync(() => {
 		view.dispatch({
 			changes: { from: 0, to: view.state.doc.length, insert: value },
@@ -232,7 +222,6 @@ function typeCss(container: HTMLElement, value: string): void {
 	});
 }
 
-/** Count later document replacements on the current editor view. */
 function countDocChanges(view: EditorView): () => number {
 	let count = 0;
 	view.dispatch({
@@ -537,7 +526,6 @@ describe("rule list navigation", () => {
 		expect(tabPanel(container)?.getAttribute("aria-labelledby")).toBe(
 			pageTab.id,
 		);
-		// Disabled rules are listed and cascade order is preserved.
 		expect(rowNames(container)).toEqual(["Disabled match", "Page match"]);
 		expect(container.textContent).toContain(ORIGIN);
 		expect(container.textContent).toContain("2 rules match this page.");
@@ -1163,7 +1151,6 @@ describe("editor navigation guard", () => {
 		});
 		await flush();
 
-		// An untouched create form leaves without a confirmation.
 		expect(leaveConfirmation(container)).toBeNull();
 		expect(queryButton(container, "Save rule")).toBeNull();
 
@@ -1639,8 +1626,6 @@ describe("editor session replacement", () => {
 			button(container, "Edit Second rule").click();
 		});
 
-		// One surface, seeded from the newly opened rule, with no leak from the
-		// previous session.
 		expect(container.querySelectorAll('[aria-label="CSS"]')).toHaveLength(1);
 		expect(cssValue(container)).toBe("a { color: blue; }");
 		expect(bridge.calls.upserts).toEqual([]);
@@ -1673,8 +1658,6 @@ describe("editor session replacement", () => {
 		await flush();
 		await wait(80);
 
-		// The post-save session carries the same CSS, so the value comparison
-		// makes the replacement a no-op instead of an update loop.
 		expect(docChanges()).toBe(0);
 		expect(cssValue(container)).toBe("body { color: silver; }");
 		expect(previewEntry(chrome)).toEqual({});
@@ -1722,7 +1705,6 @@ describe("editor session replacement", () => {
 		await flush();
 		await wait(80);
 
-		// The restored version moves the baseline, not the open draft.
 		expect(docChanges()).toBe(0);
 		expect(cssValue(container)).toBe("body { color: gold; }");
 		expect(container.textContent).toContain("Version 4");

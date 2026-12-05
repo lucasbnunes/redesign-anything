@@ -1,11 +1,3 @@
-/**
- * CssCodeEditor contract tests.
- *
- * These tests exercise the wrapper directly: the editing surface carries the
- * CSS label, user edits reach `onChange`, an external `value` rewrite lands
- * exactly once without echoing, and the read-only switch blocks user input
- * through the CodeMirror facets.
- */
 import { EditorState, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { act, createElement } from "react";
@@ -77,7 +69,6 @@ async function mount(
 	return harness;
 }
 
-/** Count document changes from now on, without changing the document. */
 function countDocChanges(view: EditorView): () => number {
 	let count = 0;
 	view.dispatch({
@@ -132,11 +123,9 @@ describe("CssCodeEditor", () => {
 		const harness = await mount({ value: "body { color: red; }" });
 		const docChanges = countDocChanges(harness.view());
 
-		// Same value: no dispatch at all.
 		await harness.render({ value: "body { color: red; }" });
 		expect(docChanges()).toBe(0);
 
-		// A different value: exactly one rewrite, and no onChange echo.
 		await harness.render({ value: "body { color: blue; }" });
 		expect(docChanges()).toBe(1);
 		expect(harness.view().state.doc.toString()).toBe("body { color: blue; }");

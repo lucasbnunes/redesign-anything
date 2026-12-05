@@ -122,8 +122,6 @@ function createHarness(initialHref: string): Harness {
 	const eventTarget = Object.assign(new EventTarget(), { navigation });
 	const states: ControlState[] = [];
 
-	// The listener must exist before startup runs, because the synchronous
-	// cache restoration publishes immediately.
 	eventTarget.addEventListener(CONTROL_STATE_EVENT, (event) => {
 		states.push((event as CustomEvent<ControlState>).detail);
 	});
@@ -265,7 +263,6 @@ describe("content startup control state", () => {
 			expect(lastState(harness)?.eligible).toBe(true);
 		});
 
-		// A route with no match becomes ineligible immediately.
 		harness.setHref(ROUTE_C);
 		seedCache([RULE_A], ROUTE_C);
 		harness.navigation.dispatchEvent(new Event("currententrychange"));
@@ -276,7 +273,6 @@ describe("content startup control state", () => {
 			eligible: false,
 		});
 
-		// A later matching route becomes eligible immediately.
 		harness.setHref(ROUTE_B);
 		seedCache([RULE_B], ROUTE_B);
 		harness.navigation.dispatchEvent(new Event("currententrychange"));
@@ -287,7 +283,6 @@ describe("content startup control state", () => {
 			eligible: true,
 		});
 
-		// The authoritative read keeps it eligible for the new URL.
 		latestRead(harness.chrome).resolve(storedState([RULE_A, RULE_B]));
 		await vi.waitFor(() => {
 			expect(lastState(harness)?.eligible).toBe(true);

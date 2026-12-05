@@ -492,7 +492,6 @@ describe("floating control capture integration", () => {
 		expect(host()).toBeNull();
 		expect(harness.ui.controls.mounted).toBe(false);
 
-		// A late capture visibility change from the injector is harmless.
 		expect(() => {
 			harness.handle.widgetHooks.setVisible(false);
 		}).not.toThrow();

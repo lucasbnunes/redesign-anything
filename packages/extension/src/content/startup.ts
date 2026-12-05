@@ -293,13 +293,6 @@ export function startContentScript(
 
 	const controlState = new ControlStatePublisher(eventTarget);
 
-	/**
-	 * Publish the floating control's eligibility state for one location.
-	 *
-	 * The UI entry decides whether to mount, update, or unmount; startup only
-	 * supplies the latest authoritative state. An origin pause never removes
-	 * the control, because eligibility ignores pause state.
-	 */
 	const refreshControlState = (location: FloatingControlLocation): void => {
 		controlState.update({
 			origin: location.origin,

@@ -1,12 +1,3 @@
-/**
- * shared eligibility rules for the floating control.
- *
- * This module stays in the `document_start` injector graph: it imports only
- * the shared matcher, never view or bridge code. The lifecycle manager that
- * mounts the UI lives in `floating-controls-ui.ts` and runs in the separate
- * `document_idle` entry.
- */
-
 import type { StyleRule } from "@redesign-anything/shared";
 import { matchesUrl } from "@redesign-anything/shared";
 

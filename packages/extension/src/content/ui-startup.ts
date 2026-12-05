@@ -70,13 +70,6 @@ export function startUiEntry(options: UiEntryOptions = {}): UiEntryHandle {
 	let captureHidden = false;
 	let disposed = false;
 
-	/**
-	 * Push the latest state into the lifecycle manager.
-	 *
-	 * Visibility is applied after every update, so a control that mounts while
-	 * a capture is active stays hidden, and a control that mounts after the
-	 * capture ended is visible.
-	 */
 	const apply = (): void => {
 		if (disposed || latest === null) {
 			return;
@@ -115,8 +108,6 @@ export function startUiEntry(options: UiEntryOptions = {}): UiEntryHandle {
 	eventTarget.addEventListener(CAPTURE_START_EVENT, onCaptureStart);
 	eventTarget.addEventListener(CAPTURE_END_EVENT, onCaptureEnd);
 
-	// The listener exists, so ask for the state that may have been published
-	// before this entry started.
 	requestControlState(eventTarget);
 
 	return {

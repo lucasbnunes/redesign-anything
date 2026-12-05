@@ -208,7 +208,7 @@ The Side Panel SHALL provide a labelled **Back to rules** action in the editor a
 - **THEN** the editor stays open with the draft and any active preview unchanged, and no rule is written
 
 ### Requirement: Rule CSS editing shows highlighting, line numbers, and the panel theme
-The Side Panel rule editor SHALL edit CSS in a code editing surface that shows CSS syntax highlighting, numbers each line, and renders in a light theme consistent with the surrounding panel interface.
+The Side Panel rule editor SHALL edit CSS in a code editing surface that shows CSS syntax highlighting, numbers each line, and renders in the light or dark theme that matches the user's color-scheme preference and the surrounding panel interface.
 
 #### Scenario: CSS is highlighted and lines are numbered
 - **WHEN** the editing surface shows rule CSS
@@ -216,7 +216,7 @@ The Side Panel rule editor SHALL edit CSS in a code editing surface that shows C
 
 #### Scenario: The editor matches the panel theme
 - **WHEN** the editing surface is open in the Side Panel
-- **THEN** its colors follow the light GitHub-style theme so it blends with the light panel interface instead of contrasting with it
+- **THEN** its colors follow the GitHub-style light or dark theme that matches the panel, based on the operating system color scheme, so it blends with the panel interface instead of contrasting with it
 
 ### Requirement: The CSS editor assists structural editing
 The Side Panel CSS editor SHALL assist structural editing with auto-indentation, bracket pair matching and closing, an active-line highlight, soft line wrapping, and in-editor undo and redo.

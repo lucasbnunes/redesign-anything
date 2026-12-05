@@ -32,8 +32,9 @@ import {
 	keymap,
 	lineNumbers,
 } from "@codemirror/view";
-import { githubLight } from "@uiw/codemirror-theme-github";
+import { githubDark, githubLight } from "@uiw/codemirror-theme-github";
 import { useEffect, useRef } from "react";
+import { type ResolvedTheme, useResolvedTheme } from "../theme/ThemeProvider";
 
 /** Props for {@link CssCodeEditor}. */
 export interface CssCodeEditorProps {
@@ -81,7 +82,6 @@ const BASE_EXTENSIONS: readonly Extension[] = [
 	EditorView.lineWrapping,
 	css(),
 	search({ top: true }),
-	githubLight,
 	keymap.of([
 		...defaultKeymap,
 		...historyKeymap,
@@ -90,6 +90,11 @@ const BASE_EXTENSIONS: readonly Extension[] = [
 	]),
 	EDITOR_THEME,
 ];
+
+/** The syntax theme that matches the resolved interface theme. */
+function editorTheme(theme: ResolvedTheme): Extension {
+	return theme === "dark" ? githubDark : githubLight;
+}
 
 /** The facets that make the surface read-only without disabling it. */
 function readOnlyExtension(readOnly: boolean): Extension {
@@ -107,16 +112,19 @@ export default function CssCodeEditor({
 	ariaLabel,
 	readOnly = false,
 }: CssCodeEditorProps) {
+	const theme = useResolvedTheme();
 	const host = useRef<HTMLDivElement | null>(null);
 	const view = useRef<EditorView | null>(null);
 	const onChangeRef = useRef(onChange);
 	const readOnlyCompartment = useRef(new Compartment());
 	const labelCompartment = useRef(new Compartment());
+	const themeCompartment = useRef(new Compartment());
 	const externalSync = useRef(false);
 	// The first render values seed the view; later changes reconfigure it.
 	const initialValue = useRef(value);
 	const initialReadOnly = useRef(readOnly);
 	const initialLabel = useRef(ariaLabel);
+	const activeTheme = useRef(theme);
 
 	useEffect(() => {
 		onChangeRef.current = onChange;
@@ -138,6 +146,7 @@ export default function CssCodeEditor({
 						readOnlyExtension(initialReadOnly.current),
 					),
 					labelCompartment.current.of(labelExtension(initialLabel.current)),
+					themeCompartment.current.of(editorTheme(activeTheme.current)),
 					EditorView.updateListener.of((update) => {
 						if (update.docChanged && !externalSync.current) {
 							onChangeRef.current(update.state.doc.toString());
@@ -190,10 +199,20 @@ export default function CssCodeEditor({
 		});
 	}, [ariaLabel]);
 
+	useEffect(() => {
+		if (activeTheme.current === theme) {
+			return;
+		}
+		activeTheme.current = theme;
+		view.current?.dispatch({
+			effects: themeCompartment.current.reconfigure(editorTheme(theme)),
+		});
+	}, [theme]);
+
 	return (
 		<div
 			ref={host}
-			className="w-full overflow-hidden rounded-lg border border-slate-300 text-slate-900 transition-colors focus-within:border-slate-400 focus-within:ring-2 focus-within:ring-slate-200"
+			className="w-full overflow-hidden rounded-lg border border-border-secondary text-foreground transition-colors focus-within:border-field-border-focus focus-within:ring-2 focus-within:ring-focus/20"
 		/>
 	);
 }

@@ -27,6 +27,7 @@ export default defineConfig({
 				test: {
 					name: "extension",
 					environment: "happy-dom",
+					css: true,
 					include: [
 						"packages/extension/src/**/*.test.ts",
 						"packages/extension/test/**/*.test.ts",

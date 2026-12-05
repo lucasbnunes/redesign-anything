@@ -38,6 +38,42 @@ function setViewport(width: number, height: number): void {
 	});
 }
 
+interface MediaQueryHarness {
+	setMatches(matches: boolean): void;
+	restore(): void;
+}
+
+function installMediaQuery(initialMatches: boolean): MediaQueryHarness {
+	const original = window.matchMedia;
+	let listener: (() => void) | null = null;
+	const media = {
+		matches: initialMatches,
+		media: "(prefers-color-scheme: dark)",
+		onchange: null,
+		addEventListener: (_type: string, next: () => void) => {
+			listener = next;
+		},
+		removeEventListener: () => {
+			listener = null;
+		},
+		addListener: () => undefined,
+		removeListener: () => undefined,
+		dispatchEvent: () => true,
+	};
+
+	window.matchMedia = (() => media) as unknown as typeof window.matchMedia;
+
+	return {
+		setMatches(matches: boolean): void {
+			media.matches = matches;
+			listener?.();
+		},
+		restore(): void {
+			window.matchMedia = original;
+		},
+	};
+}
+
 interface Mounted {
 	handle: FloatingToggleHandle;
 	shadow: ShadowRoot;
@@ -193,6 +229,33 @@ describe("floating toggle isolation", () => {
 		expect(handle.host.style.getPropertyPriority("z-index")).toBe("important");
 		expect(handle.host.style.getPropertyPriority("all")).toBe("important");
 		expect(handle.host.getAttribute("data-capture-hidden")).toBe("false");
+	});
+
+	it("uses the shared theme tokens and follows the OS color scheme", async () => {
+		const media = installMediaQuery(false);
+
+		try {
+			const { handle, shadow } = await mount();
+			const style = shadow.querySelector("style");
+
+			expect(style?.textContent).toContain(
+				"--floating-toggle-surface: var(--surface)",
+			);
+			expect(style?.textContent).toContain(
+				"--floating-toggle-ink: var(--foreground)",
+			);
+			expect(style?.textContent).toContain("--surface: oklch(");
+			expect(handle.host.classList.contains("light")).toBe(true);
+			expect(handle.host.getAttribute("data-theme")).toBe("light");
+
+			media.setMatches(true);
+
+			expect(handle.host.classList.contains("dark")).toBe(true);
+			expect(handle.host.classList.contains("light")).toBe(false);
+			expect(handle.host.getAttribute("data-theme")).toBe("dark");
+		} finally {
+			media.restore();
+		}
 	});
 });
 

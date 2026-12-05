@@ -21,6 +21,11 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
+	applyThemeToElement,
+	readColorScheme,
+	subscribeToColorScheme,
+} from "../../theme/color-scheme";
+import {
 	FLOATING_TOGGLE_HOST_ATTRIBUTE,
 	type FloatingToggleBridge,
 	type FloatingToggleHandle,
@@ -436,6 +441,13 @@ export function mountFloatingToggle(
 	const host = document.createElement("div");
 	resetFloatingToggleHost(host);
 
+	const view = document.defaultView;
+	const applyTheme = (): void => {
+		applyThemeToElement(host, readColorScheme(view));
+	};
+	applyTheme();
+	const stopTheme = subscribeToColorScheme(view, applyTheme);
+
 	const shadow = host.attachShadow({ mode: "open" });
 	const style = document.createElement("style");
 	style.textContent = FLOATING_TOGGLE_STYLES;
@@ -492,6 +504,7 @@ export function mountFloatingToggle(
 				return;
 			}
 			unmounted = true;
+			stopTheme();
 			root.unmount();
 			host.remove();
 		},

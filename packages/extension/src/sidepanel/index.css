@@ -1,7 +1,15 @@
-@import "@heroui/styles";
+@import "../globals.css";
 
 :root {
-	font-family: system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	font-family: var(
+		--font-sans,
+		system-ui,
+		"Segoe UI",
+		Roboto,
+		Helvetica,
+		Arial,
+		sans-serif
+	);
 }
 
 html,

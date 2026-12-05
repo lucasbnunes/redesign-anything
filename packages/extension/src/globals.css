@@ -1,1 +1,121 @@
 @import "@heroui/styles";
+
+@font-face {
+	font-family: "Instrument Sans";
+	font-style: normal;
+	font-weight: 400 700;
+	font-stretch: 100%;
+	font-display: swap;
+	src: url("./assets/fonts/instrument-sans-latin.woff2") format("woff2");
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+		U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+		U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+	font-family: "Instrument Sans";
+	font-style: normal;
+	font-weight: 400 700;
+	font-stretch: 100%;
+	font-display: swap;
+	src: url("./assets/fonts/instrument-sans-latin-ext.woff2") format("woff2");
+	unicode-range:
+		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+		U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+		U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+	--font-instrument-sans:
+		"Instrument Sans", system-ui, "Segoe UI", Roboto, Helvetica, Arial,
+		sans-serif;
+}
+
+/*
+ * HeroUI Theme Customization
+ * @see https://heroui.com/docs/react/getting-started/theming
+ */
+
+:root,
+.light,
+.default,
+[data-theme="light"],
+[data-theme="default"] {
+	/* Theme Colors (Light Mode) */
+	--accent: oklch(85.19% 0.0677 261.31);
+	--accent-foreground: oklch(15% 0.0135 261.31);
+	--background: oklch(97.02% 0.0065 261.31);
+	--border: oklch(90.00% 0.0065 261.31);
+	--danger: oklch(65.32% 0.2358 26.64);
+	--danger-foreground: oklch(99.11% 0 0);
+	--default: oklch(94.00% 0.0065 261.31);
+	--default-foreground: oklch(21.03% 0.0059 261.31);
+	--field-background: oklch(100.00% 0.0032 261.31);
+	--field-border: transparent;
+	--field-foreground: oklch(21.03% 0.0065 261.31);
+	--field-placeholder: oklch(55.17% 0.013 261.31);
+	--focus: oklch(85.19% 0.0677 261.31);
+	--foreground: oklch(21.03% 0.0065 261.31);
+	--muted: oklch(55.17% 0.013 261.31);
+	--overlay: oklch(100.00% 0.0019 261.31);
+	--overlay-foreground: oklch(21.03% 0.0065 261.31);
+	--scrollbar: oklch(87.10% 0.0065 261.31);
+	--segment: oklch(100.00% 0.0065 261.31);
+	--segment-foreground: oklch(21.03% 0.0065 261.31);
+	--separator: oklch(92.00% 0.0065 261.31);
+	--success: oklch(73.29% 0.196 151.71);
+	--success-foreground: oklch(21.03% 0.0059 151.71);
+	--surface: oklch(100.00% 0.0032 261.31);
+	--surface-foreground: oklch(21.03% 0.0065 261.31);
+	--surface-secondary: oklch(95.24% 0.0052 261.31);
+	--surface-secondary-foreground: oklch(21.03% 0.0065 261.31);
+	--surface-tertiary: oklch(93.73% 0.0052 261.31);
+	--surface-tertiary-foreground: oklch(21.03% 0.0065 261.31);
+	--warning: oklch(78.19% 0.1606 73.23);
+	--warning-foreground: oklch(21.03% 0.0059 73.23);
+
+	/* Border Radius */
+	--radius: 0.25rem;
+	--field-radius: 0.25rem;
+
+	/* Font Family */
+	--font-sans: var(--font-instrument-sans);
+}
+
+.dark,
+[data-theme="dark"] {
+	color-scheme: dark;
+	/* Theme Colors (Dark Mode) */
+	--accent: oklch(85.19% 0.0677 261.31);
+	--accent-foreground: oklch(15% 0.0135 261.31);
+	--background: oklch(12.00% 0.0065 261.31);
+	--border: oklch(28.00% 0.0065 261.31);
+	--danger: oklch(59.40% 0.1993 25.53);
+	--danger-foreground: oklch(99.11% 0 0);
+	--default: oklch(27.40% 0.0065 261.31);
+	--default-foreground: oklch(99.11% 0 0);
+	--field-background: oklch(21.03% 0.013 261.31);
+	--field-border: transparent;
+	--field-foreground: oklch(99.11% 0.0065 261.31);
+	--field-placeholder: oklch(70.50% 0.013 261.31);
+	--focus: oklch(85.19% 0.0677 261.31);
+	--foreground: red;
+	--muted: oklch(70.50% 0.013 261.31);
+	--overlay: oklch(21.03% 0.013 261.31);
+	--overlay-foreground: oklch(99.11% 0.0065 261.31);
+	--scrollbar: oklch(70.50% 0.0065 261.31);
+	--segment: oklch(39.64% 0.0065 261.31);
+	--segment-foreground: oklch(99.11% 0.0065 261.31);
+	--separator: oklch(25.00% 0.0065 261.31);
+	--success: oklch(73.29% 0.196 151.71);
+	--success-foreground: oklch(21.03% 0.0059 151.71);
+	--surface: oklch(21.03% 0.013 261.31);
+	--surface-foreground: oklch(99.11% 0.0065 261.31);
+	--surface-secondary: oklch(25.70% 0.0097 261.31);
+	--surface-secondary-foreground: oklch(99.11% 0.0065 261.31);
+	--surface-tertiary: oklch(27.21% 0.0097 261.31);
+	--surface-tertiary-foreground: oklch(99.11% 0.0065 261.31);
+	--warning: oklch(82.03% 0.1406 77.24);
+	--warning-foreground: oklch(21.03% 0.0059 77.24);
+}

@@ -15,7 +15,6 @@
  * a failed request changes nothing locally.
  */
 import { Button } from "@heroui/react/button";
-import { Chip } from "@heroui/react/chip";
 import { Spinner } from "@heroui/react/spinner";
 import { Switch } from "@heroui/react/switch";
 import type { StyleRule } from "@redesign-anything/shared";
@@ -671,25 +670,33 @@ export default function App({
 
 	return (
 		<main className="flex min-h-screen w-full flex-col gap-4 bg-white p-4 text-sm text-slate-900">
-			<header className="flex items-center justify-between gap-3">
+			<header className="flex items-start justify-between gap-3">
 				<div className="min-w-0">
-					<h1 className="text-base font-semibold">Redesign Anything</h1>
-					<p className="text-xs text-slate-500">Rule manager</p>
+					<h1 className="text-base font-medium leading-tight">
+						Redesign Anything
+					</h1>
+					<p className="mt-0.5 text-xs text-slate-500">Rule manager</p>
 				</div>
 				{connected === null ? (
 					<span className="text-xs text-slate-500" role="status">
 						Checking connection…
 					</span>
 				) : (
-					<Chip
+					<span
 						role="status"
 						aria-live="polite"
-						size="sm"
-						variant="soft"
-						color={connected ? "success" : "warning"}
+						className="flex shrink-0 items-center gap-1.5 text-xs text-slate-600"
 					>
+						<span
+							aria-hidden="true"
+							className={
+								connected
+									? "size-1.5 rounded-full bg-emerald-600"
+									: "size-1.5 rounded-full bg-amber-500"
+							}
+						/>
 						{connected ? CONNECTED_LABEL : OFFLINE_LABEL}
-					</Chip>
+					</span>
 				)}
 			</header>
 
@@ -711,13 +718,16 @@ export default function App({
 					onKeyDown={handleTabKeyDown}
 					className={
 						listView === "page"
-							? "border-b-2 border-slate-900 px-3 py-2 text-sm font-semibold text-slate-900"
-							: "border-b-2 border-transparent px-3 py-2 text-sm text-slate-500 hover:text-slate-900"
+							? "border-b-2 border-slate-900 px-3 py-2 text-sm font-medium text-slate-900 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+							: "border-b-2 border-transparent px-3 py-2 text-sm text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
 					}
 				>
 					{THIS_PAGE_TAB_LABEL}
 					{snapshot.status === "ready" ? (
-						<span aria-hidden="true" className="ml-1 text-xs text-slate-500">
+						<span
+							aria-hidden="true"
+							className="ml-1 text-xs tabular-nums text-slate-500"
+						>
 							({pageRules.length})
 						</span>
 					) : null}
@@ -735,13 +745,16 @@ export default function App({
 					onKeyDown={handleTabKeyDown}
 					className={
 						listView === "all"
-							? "border-b-2 border-slate-900 px-3 py-2 text-sm font-semibold text-slate-900"
-							: "border-b-2 border-transparent px-3 py-2 text-sm text-slate-500 hover:text-slate-900"
+							? "border-b-2 border-slate-900 px-3 py-2 text-sm font-medium text-slate-900 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+							: "border-b-2 border-transparent px-3 py-2 text-sm text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
 					}
 				>
 					{ALL_RULES_TAB_LABEL}
 					{snapshot.status === "ready" ? (
-						<span aria-hidden="true" className="ml-1 text-xs text-slate-500">
+						<span
+							aria-hidden="true"
+							className="ml-1 text-xs tabular-nums text-slate-500"
+						>
 							({ruleCount})
 						</span>
 					) : null}
@@ -751,15 +764,16 @@ export default function App({
 			{pendingNavigation === null ? null : (
 				<fieldset
 					aria-label={LEAVE_CONFIRMATION_LABEL}
-					className="flex flex-col gap-2 rounded-md bg-amber-50 px-3 py-2"
+					className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3"
 				>
-					<p className="text-xs text-amber-900">
+					<p className="text-xs leading-5 text-amber-900">
 						Leave the editor and discard your unsaved changes?
 					</p>
 					<div className="flex items-center gap-2">
 						<Button
 							size="sm"
 							variant="danger"
+							className="rounded-lg"
 							aria-label={LEAVE_WITHOUT_SAVING_LABEL}
 							onPress={handleConfirmLeave}
 						>
@@ -768,6 +782,7 @@ export default function App({
 						<Button
 							size="sm"
 							variant="secondary"
+							className="rounded-lg"
 							aria-label={KEEP_EDITING_LABEL}
 							onPress={handleCancelLeave}
 						>
@@ -781,7 +796,7 @@ export default function App({
 				<div className="flex flex-col gap-2">
 					<p
 						role="alert"
-						className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-800"
+						className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-800"
 					>
 						{errorMessage}
 					</p>
@@ -789,6 +804,7 @@ export default function App({
 						<Button
 							size="sm"
 							variant="secondary"
+							className="rounded-lg"
 							aria-label={RETRY_LABEL}
 							isDisabled={pending?.kind === "retry"}
 							onPress={handleRetry}
@@ -811,6 +827,7 @@ export default function App({
 							<Button
 								size="sm"
 								variant="primary"
+								className="rounded-lg"
 								aria-label={NEW_RULE_LABEL}
 								isDisabled={isSaving}
 								onPress={() => openEditor(null)}
@@ -818,7 +835,7 @@ export default function App({
 								{NEW_RULE_LABEL}
 							</Button>
 							{snapshot.status === "ready" && listView === "all" ? (
-								<span className="text-xs text-slate-500">
+								<span className="text-xs tabular-nums text-slate-500">
 									{ruleCount} {ruleCount === 1 ? "rule" : "rules"}
 								</span>
 							) : null}
@@ -836,7 +853,7 @@ export default function App({
 
 						{snapshot.status === "ready" ? (
 							listView === "page" && snapshot.tab.kind !== "eligible" ? (
-								<p className="text-xs text-slate-600" role="status">
+								<p className="text-xs leading-5 text-slate-600" role="status">
 									Page context is unavailable, so no rules are listed here. All
 									rules stays available.
 								</p>
@@ -844,12 +861,12 @@ export default function App({
 								<>
 									{listView === "page" ? (
 										<div className="flex flex-col gap-1">
-											<h2 className="break-all font-mono text-sm font-semibold">
+											<h2 className="break-words font-mono text-sm font-medium">
 												{snapshot.tab.kind === "eligible"
 													? snapshot.tab.tab.origin
 													: ""}
 											</h2>
-											<p className="text-xs text-slate-600">
+											<p className="text-xs leading-5 tabular-nums text-slate-600">
 												{pageRules.length}{" "}
 												{pageRules.length === 1
 													? "rule matches"
@@ -858,28 +875,31 @@ export default function App({
 											</p>
 										</div>
 									) : snapshot.tab.kind === "eligible" ? (
-										<p className="text-xs text-slate-600">
+										<p className="text-xs leading-5 text-slate-600">
 											Highlighted rules match{" "}
-											<span className="break-all font-mono">
+											<span className="break-words font-mono">
 												{snapshot.tab.tab.origin}
 											</span>
 											.
 										</p>
 									) : (
-										<p className="text-xs text-slate-600" role="status">
+										<p
+											className="text-xs leading-5 text-slate-600"
+											role="status"
+										>
 											This page cannot be controlled, so no rule is highlighted.
 											Rule management stays available.
 										</p>
 									)}
 
 									{visibleGroups.length === 0 ? (
-										<p className="text-slate-600">
+										<p className="text-sm leading-5 text-slate-600">
 											{listView === "page"
 												? "No rules match this page."
 												: "No rules yet. Create a rule to get started."}
 										</p>
 									) : (
-										<div className="flex flex-col gap-4">
+										<div className="flex flex-col gap-5">
 											{visibleGroups.map((group, index) => {
 												const headingId = `sidepanel-group-${index}`;
 												return (
@@ -893,7 +913,11 @@ export default function App({
 													>
 														<h2
 															id={headingId}
-															className="break-all text-sm font-semibold"
+															className={
+																listView === "page"
+																	? "sr-only"
+																	: "break-words text-xs font-medium text-slate-500"
+															}
 														>
 															{group.label}
 														</h2>
@@ -915,36 +939,81 @@ export default function App({
 																		aria-current={matching ? "true" : undefined}
 																		className={
 																			matching
-																				? "flex flex-col gap-2 rounded-md border border-slate-900 bg-slate-50 px-3 py-2"
-																				: "flex flex-col gap-2 rounded-md border border-slate-200 px-3 py-2"
+																				? "flex flex-col gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-3"
+																				: "flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3"
 																		}
 																	>
 																		<div className="flex items-center justify-between gap-3">
-																			<div className="min-w-0">
-																				<p
-																					data-rule-name="true"
-																					className="truncate font-medium"
-																				>
-																					{ruleDisplayName(rule)}
-																				</p>
-																				<p className="break-all font-mono text-xs text-slate-600">
-																					{rule.urlPattern}
-																				</p>
-																				<p className="text-xs text-slate-500">
+																			<p
+																				data-rule-name="true"
+																				className="min-w-0 truncate font-medium"
+																			>
+																				{ruleDisplayName(rule)}
+																			</p>
+																			<Switch
+																				size="sm"
+																				aria-label={ruleSwitchLabel(
+																					rule.name,
+																					rule.urlPattern,
+																				)}
+																				isSelected={rule.enabled}
+																				isDisabled={
+																					(pending?.kind === "rule" &&
+																						pending.ruleId === rule.id) ||
+																					deleting
+																				}
+																				onChange={(selected: boolean) =>
+																					void handleRuleChange(
+																						rule.id,
+																						selected,
+																					)
+																				}
+																			>
+																				<Switch.Content>
+																					<Switch.Control>
+																						<Switch.Thumb />
+																					</Switch.Control>
+																					<span className="sr-only">
+																						{rule.enabled
+																							? "Disable rule"
+																							: "Enable rule"}
+																					</span>
+																				</Switch.Content>
+																			</Switch>
+																		</div>
+																		<p className="break-words font-mono text-xs leading-5 text-slate-600">
+																			{rule.urlPattern}
+																		</p>
+																		<div className="flex items-center justify-between gap-3">
+																			<p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-slate-500">
+																				<span>
 																					{rule.enabled
 																						? "Enabled"
 																						: "Disabled"}
-																				</p>
+																				</span>
 																				{matching ? (
-																					<Chip size="sm" variant="soft">
-																						Matches this page
-																					</Chip>
+																					<>
+																						<span
+																							aria-hidden="true"
+																							className="text-slate-300"
+																						>
+																							·
+																						</span>
+																						<span className="flex items-center gap-1.5 text-slate-600">
+																							<span
+																								aria-hidden="true"
+																								className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+																							/>
+																							Matches this page
+																						</span>
+																					</>
 																				) : null}
-																			</div>
-																			<div className="flex items-center gap-2">
+																			</p>
+																			<div className="flex shrink-0 items-center gap-1">
 																				<Button
 																					size="sm"
-																					variant="secondary"
+																					variant="ghost"
+																					className="rounded-lg px-2 text-slate-600"
 																					aria-label={editRuleLabel(rule)}
 																					isDisabled={deleting}
 																					onPress={() => openEditor(rule)}
@@ -953,7 +1022,8 @@ export default function App({
 																				</Button>
 																				<Button
 																					size="sm"
-																					variant="danger-soft"
+																					variant="ghost"
+																					className="rounded-lg px-2 text-slate-600 hover:text-red-700"
 																					aria-label={deleteRuleLabel(rule)}
 																					isDisabled={deleting}
 																					onPress={() =>
@@ -966,45 +1036,15 @@ export default function App({
 																				>
 																					Delete
 																				</Button>
-																				<Switch
-																					size="sm"
-																					aria-label={ruleSwitchLabel(
-																						rule.name,
-																						rule.urlPattern,
-																					)}
-																					isSelected={rule.enabled}
-																					isDisabled={
-																						(pending?.kind === "rule" &&
-																							pending.ruleId === rule.id) ||
-																						deleting
-																					}
-																					onChange={(selected: boolean) =>
-																						void handleRuleChange(
-																							rule.id,
-																							selected,
-																						)
-																					}
-																				>
-																					<Switch.Content>
-																						<Switch.Control>
-																							<Switch.Thumb />
-																						</Switch.Control>
-																						<span className="sr-only">
-																							{rule.enabled
-																								? "Disable rule"
-																								: "Enable rule"}
-																						</span>
-																					</Switch.Content>
-																				</Switch>
 																			</div>
 																		</div>
 
 																		{confirming ? (
 																			<fieldset
 																				aria-label={`Delete rule ${ruleDisplayName(rule)}`}
-																				className="flex flex-col gap-2 rounded-md bg-red-50 px-3 py-2"
+																				className="flex flex-col gap-2 border-t border-slate-200 pt-3"
 																			>
-																				<p className="text-xs text-red-800">
+																				<p className="text-xs leading-5 text-red-800">
 																					Delete “{ruleDisplayName(rule)}”? It
 																					stops applying on every open page and
 																					cannot be undone here.
@@ -1013,6 +1053,7 @@ export default function App({
 																					<Button
 																						size="sm"
 																						variant="danger"
+																						className="rounded-lg"
 																						aria-label={confirmDeleteLabel(
 																							rule,
 																						)}
@@ -1028,6 +1069,7 @@ export default function App({
 																					<Button
 																						size="sm"
 																						variant="secondary"
+																						className="rounded-lg"
 																						aria-label={cancelDeleteLabel(rule)}
 																						isDisabled={deleting}
 																						onPress={() =>
@@ -1071,7 +1113,7 @@ export default function App({
 							onRevert={(version) => void handleRevert(version)}
 							onUndo={() => void handleRevert()}
 						/>
-						<p className="text-xs text-slate-500" role="status">
+						<p className="text-xs leading-5 text-slate-500" role="status">
 							CSS changes preview on matching pages immediately. Nothing is
 							stored until you save.
 						</p>

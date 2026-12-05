@@ -178,9 +178,9 @@ export interface RuleEditorProps {
 }
 
 const FIELD_BASE =
-	"h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
+	"h-9 rounded-lg border border-border-secondary bg-field px-3 text-sm text-field-foreground transition-colors placeholder:text-field-placeholder focus:border-field-border-focus focus:outline-none focus:ring-2 focus:ring-focus/20 disabled:cursor-not-allowed disabled:bg-surface-secondary disabled:text-muted";
 const FIELD_CLASS = `${FIELD_BASE} w-full`;
-const FIELD_LABEL_CLASS = "text-xs font-medium text-slate-600";
+const FIELD_LABEL_CLASS = "text-xs font-medium text-muted";
 const FIELD_WRAPPER_CLASS = "flex flex-col gap-2";
 
 export default function RuleEditor({
@@ -214,14 +214,14 @@ export default function RuleEditor({
 		<section
 			aria-label={session.ruleId === null ? "Create rule" : "Edit rule"}
 			aria-busy={isSaving}
-			className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4"
+			className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4"
 		>
 			<header className="flex items-center justify-between gap-2">
 				<div className="flex min-w-0 items-center gap-2">
 					<Button
 						size="sm"
 						variant="ghost"
-						className="rounded-lg px-2 text-slate-600"
+						className="rounded-lg px-2 text-muted"
 						aria-label={BACK_TO_RULES_LABEL}
 						isDisabled={disabled}
 						onPress={onBack}
@@ -231,7 +231,7 @@ export default function RuleEditor({
 					<h2 className="text-sm font-medium">{heading}</h2>
 				</div>
 				{session.baselineVersion === null ? null : (
-					<span className="text-xs tabular-nums text-slate-500">
+					<span className="text-xs tabular-nums text-muted">
 						Version {session.baselineVersion}
 					</span>
 				)}
@@ -241,7 +241,7 @@ export default function RuleEditor({
 				<p
 					role="status"
 					data-external-change="true"
-					className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
+					className="rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-xs leading-5 text-warning-soft-foreground"
 				>
 					{externalNotice}
 				</p>
@@ -251,7 +251,7 @@ export default function RuleEditor({
 				<ul
 					role="alert"
 					aria-label={RULE_FORM_ERRORS_LABEL}
-					className="flex flex-col gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-800"
+					className="flex flex-col gap-1 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs leading-5 text-danger-soft-foreground"
 				>
 					{errors.map((message) => (
 						<li key={message}>{message}</li>
@@ -352,7 +352,7 @@ export default function RuleEditor({
 						<Switch.Control>
 							<Switch.Thumb />
 						</Switch.Control>
-						<span className="text-xs text-slate-600">
+						<span className="text-xs text-muted">
 							{draft.enabled ? "Enabled" : "Disabled"}
 						</span>
 					</Switch.Content>
@@ -385,14 +385,14 @@ export default function RuleEditor({
 			{session.ruleId === null ? null : (
 				<section
 					aria-label={REVISION_HISTORY_LABEL}
-					className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3"
+					className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3"
 				>
-					<h3 className="text-xs font-medium text-slate-600">
+					<h3 className="text-xs font-medium text-muted">
 						{REVISION_HISTORY_LABEL}
 					</h3>
 
 					{history.length === 0 ? (
-						<p className="text-xs leading-5 text-slate-500" role="status">
+						<p className="text-xs leading-5 text-muted" role="status">
 							{REVISION_EMPTY_LABEL}
 						</p>
 					) : (
@@ -458,7 +458,7 @@ export default function RuleEditor({
 						<p
 							role="status"
 							data-rollback-unavailable="true"
-							className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
+							className="rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-xs leading-5 text-warning-soft-foreground"
 						>
 							{REVISION_OFFLINE_MESSAGE}
 						</p>

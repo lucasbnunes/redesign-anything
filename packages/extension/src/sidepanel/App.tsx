@@ -669,30 +669,30 @@ export default function App({
 			: undefined;
 
 	return (
-		<main className="flex min-h-screen w-full flex-col gap-4 bg-white p-4 text-sm text-slate-900">
+		<main className="flex min-h-screen w-full flex-col gap-4 bg-background p-4 text-sm text-foreground">
 			<header className="flex items-start justify-between gap-3">
 				<div className="min-w-0">
 					<h1 className="text-base font-medium leading-tight">
 						Redesign Anything
 					</h1>
-					<p className="mt-0.5 text-xs text-slate-500">Rule manager</p>
+					<p className="mt-0.5 text-xs text-muted">Rule manager</p>
 				</div>
 				{connected === null ? (
-					<span className="text-xs text-slate-500" role="status">
+					<span className="text-xs text-muted" role="status">
 						Checking connection…
 					</span>
 				) : (
 					<span
 						role="status"
 						aria-live="polite"
-						className="flex shrink-0 items-center gap-1.5 text-xs text-slate-600"
+						className="flex shrink-0 items-center gap-1.5 text-xs text-muted"
 					>
 						<span
 							aria-hidden="true"
 							className={
 								connected
-									? "size-1.5 rounded-full bg-emerald-600"
-									: "size-1.5 rounded-full bg-amber-500"
+									? "size-1.5 rounded-full bg-success"
+									: "size-1.5 rounded-full bg-warning"
 							}
 						/>
 						{connected ? CONNECTED_LABEL : OFFLINE_LABEL}
@@ -703,7 +703,7 @@ export default function App({
 			<div
 				role="tablist"
 				aria-label={RULE_VIEW_TABLIST_LABEL}
-				className="flex items-stretch gap-1 border-b border-slate-200"
+				className="flex items-stretch gap-1 border-b border-border"
 			>
 				<button
 					ref={pageTabRef}
@@ -718,15 +718,15 @@ export default function App({
 					onKeyDown={handleTabKeyDown}
 					className={
 						listView === "page"
-							? "border-b-2 border-slate-900 px-3 py-2 text-sm font-medium text-slate-900 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-							: "border-b-2 border-transparent px-3 py-2 text-sm text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+							? "border-b-2 border-foreground px-3 py-2 text-sm font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+							: "border-b-2 border-transparent px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
 					}
 				>
 					{THIS_PAGE_TAB_LABEL}
 					{snapshot.status === "ready" ? (
 						<span
 							aria-hidden="true"
-							className="ml-1 text-xs tabular-nums text-slate-500"
+							className="ml-1 text-xs tabular-nums text-muted"
 						>
 							({pageRules.length})
 						</span>
@@ -745,15 +745,15 @@ export default function App({
 					onKeyDown={handleTabKeyDown}
 					className={
 						listView === "all"
-							? "border-b-2 border-slate-900 px-3 py-2 text-sm font-medium text-slate-900 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-							: "border-b-2 border-transparent px-3 py-2 text-sm text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+							? "border-b-2 border-foreground px-3 py-2 text-sm font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+							: "border-b-2 border-transparent px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
 					}
 				>
 					{ALL_RULES_TAB_LABEL}
 					{snapshot.status === "ready" ? (
 						<span
 							aria-hidden="true"
-							className="ml-1 text-xs tabular-nums text-slate-500"
+							className="ml-1 text-xs tabular-nums text-muted"
 						>
 							({ruleCount})
 						</span>
@@ -764,9 +764,9 @@ export default function App({
 			{pendingNavigation === null ? null : (
 				<fieldset
 					aria-label={LEAVE_CONFIRMATION_LABEL}
-					className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3"
+					className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning-soft p-3"
 				>
-					<p className="text-xs leading-5 text-amber-900">
+					<p className="text-xs leading-5 text-warning-soft-foreground">
 						Leave the editor and discard your unsaved changes?
 					</p>
 					<div className="flex items-center gap-2">
@@ -796,7 +796,7 @@ export default function App({
 				<div className="flex flex-col gap-2">
 					<p
 						role="alert"
-						className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-800"
+						className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs leading-5 text-danger-soft-foreground"
 					>
 						{errorMessage}
 					</p>
@@ -835,17 +835,14 @@ export default function App({
 								{NEW_RULE_LABEL}
 							</Button>
 							{snapshot.status === "ready" && listView === "all" ? (
-								<span className="text-xs tabular-nums text-slate-500">
+								<span className="text-xs tabular-nums text-muted">
 									{ruleCount} {ruleCount === 1 ? "rule" : "rules"}
 								</span>
 							) : null}
 						</div>
 
 						{snapshot.status === "loading" ? (
-							<p
-								className="flex items-center gap-2 text-slate-600"
-								role="status"
-							>
+							<p className="flex items-center gap-2 text-muted" role="status">
 								<Spinner size="sm" aria-hidden="true" />
 								Loading rules…
 							</p>
@@ -853,7 +850,7 @@ export default function App({
 
 						{snapshot.status === "ready" ? (
 							listView === "page" && snapshot.tab.kind !== "eligible" ? (
-								<p className="text-xs leading-5 text-slate-600" role="status">
+								<p className="text-xs leading-5 text-muted" role="status">
 									Page context is unavailable, so no rules are listed here. All
 									rules stays available.
 								</p>
@@ -866,7 +863,7 @@ export default function App({
 													? snapshot.tab.tab.origin
 													: ""}
 											</h2>
-											<p className="text-xs leading-5 tabular-nums text-slate-600">
+											<p className="text-xs leading-5 tabular-nums text-muted">
 												{pageRules.length}{" "}
 												{pageRules.length === 1
 													? "rule matches"
@@ -875,7 +872,7 @@ export default function App({
 											</p>
 										</div>
 									) : snapshot.tab.kind === "eligible" ? (
-										<p className="text-xs leading-5 text-slate-600">
+										<p className="text-xs leading-5 text-muted">
 											Highlighted rules match{" "}
 											<span className="break-words font-mono">
 												{snapshot.tab.tab.origin}
@@ -883,17 +880,14 @@ export default function App({
 											.
 										</p>
 									) : (
-										<p
-											className="text-xs leading-5 text-slate-600"
-											role="status"
-										>
+										<p className="text-xs leading-5 text-muted" role="status">
 											This page cannot be controlled, so no rule is highlighted.
 											Rule management stays available.
 										</p>
 									)}
 
 									{visibleGroups.length === 0 ? (
-										<p className="text-sm leading-5 text-slate-600">
+										<p className="text-sm leading-5 text-muted">
 											{listView === "page"
 												? "No rules match this page."
 												: "No rules yet. Create a rule to get started."}
@@ -916,7 +910,7 @@ export default function App({
 															className={
 																listView === "page"
 																	? "sr-only"
-																	: "break-words text-xs font-medium text-slate-500"
+																	: "break-words text-xs font-medium text-muted"
 															}
 														>
 															{group.label}
@@ -939,8 +933,8 @@ export default function App({
 																		aria-current={matching ? "true" : undefined}
 																		className={
 																			matching
-																				? "flex flex-col gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-3"
-																				: "flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3"
+																				? "flex flex-col gap-2 rounded-xl border border-border-secondary bg-surface-secondary px-3 py-3"
+																				: "flex flex-col gap-2 rounded-xl border border-border bg-surface px-3 py-3"
 																		}
 																	>
 																		<div className="flex items-center justify-between gap-3">
@@ -981,11 +975,11 @@ export default function App({
 																				</Switch.Content>
 																			</Switch>
 																		</div>
-																		<p className="break-words font-mono text-xs leading-5 text-slate-600">
+																		<p className="break-words font-mono text-xs leading-5 text-muted">
 																			{rule.urlPattern}
 																		</p>
 																		<div className="flex items-center justify-between gap-3">
-																			<p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-slate-500">
+																			<p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted">
 																				<span>
 																					{rule.enabled
 																						? "Enabled"
@@ -995,11 +989,11 @@ export default function App({
 																					<>
 																						<span
 																							aria-hidden="true"
-																							className="text-slate-300"
+																							className="text-muted/60"
 																						>
 																							·
 																						</span>
-																						<span className="flex items-center gap-1.5 text-slate-600">
+																						<span className="flex items-center gap-1.5 text-muted">
 																							<span
 																								aria-hidden="true"
 																								className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]"
@@ -1013,7 +1007,7 @@ export default function App({
 																				<Button
 																					size="sm"
 																					variant="ghost"
-																					className="rounded-lg px-2 text-slate-600"
+																					className="rounded-lg px-2 text-muted"
 																					aria-label={editRuleLabel(rule)}
 																					isDisabled={deleting}
 																					onPress={() => openEditor(rule)}
@@ -1023,7 +1017,7 @@ export default function App({
 																				<Button
 																					size="sm"
 																					variant="ghost"
-																					className="rounded-lg px-2 text-slate-600 hover:text-red-700"
+																					className="rounded-lg px-2 text-muted hover:text-danger"
 																					aria-label={deleteRuleLabel(rule)}
 																					isDisabled={deleting}
 																					onPress={() =>
@@ -1042,9 +1036,9 @@ export default function App({
 																		{confirming ? (
 																			<fieldset
 																				aria-label={`Delete rule ${ruleDisplayName(rule)}`}
-																				className="flex flex-col gap-2 border-t border-slate-200 pt-3"
+																				className="flex flex-col gap-2 border-t border-border pt-3"
 																			>
-																				<p className="text-xs leading-5 text-red-800">
+																				<p className="text-xs leading-5 text-danger">
 																					Delete “{ruleDisplayName(rule)}”? It
 																					stops applying on every open page and
 																					cannot be undone here.
@@ -1113,7 +1107,7 @@ export default function App({
 							onRevert={(version) => void handleRevert(version)}
 							onUndo={() => void handleRevert()}
 						/>
-						<p className="text-xs leading-5 text-slate-500" role="status">
+						<p className="text-xs leading-5 text-muted" role="status">
 							CSS changes preview on matching pages immediately. Nothing is
 							stored until you save.
 						</p>

@@ -30,9 +30,31 @@ export const FLOATING_TOGGLE_STYLES = `
 		Helvetica, Arial, sans-serif;
 	font-size: 13px;
 	line-height: 1.25;
+	color-scheme: light;
 	color: var(--floating-toggle-ink);
 	text-align: start;
 	-webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+	:host {
+		--floating-toggle-ink: #f4f4f5;
+		--floating-toggle-muted: #a1a1aa;
+		--floating-toggle-line: #3f3f46;
+		--floating-toggle-surface: #1c1c1f;
+		--floating-toggle-raised: #27272a;
+		--floating-toggle-raised-hover: #3f3f46;
+		--floating-toggle-accent: #4ade80;
+		--floating-toggle-warning: #fbbf24;
+		--floating-toggle-danger: #f87171;
+		--floating-toggle-danger-line: #7f1d1d;
+		--floating-toggle-danger-surface: #2a1113;
+		--floating-toggle-shadow:
+			0 8px 24px rgba(0, 0, 0, 0.45),
+			0 1px 3px rgba(0, 0, 0, 0.4);
+
+		color-scheme: dark;
+	}
 }
 
 *,

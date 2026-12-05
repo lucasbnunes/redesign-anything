@@ -55,7 +55,6 @@ export function ruleDraftFrom(rule: StyleRule): RuleDraft {
 	};
 }
 
-/** Compare every draft field exactly as the form holds it. */
 function draftsEqual(a: RuleDraft, b: RuleDraft): boolean {
 	return (
 		a.name === b.name &&

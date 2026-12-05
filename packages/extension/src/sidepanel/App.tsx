@@ -531,7 +531,6 @@ export default function App({
 		setExternalNotice(null);
 	}, [editor, previewWriter]);
 
-	/** Read the stored rule a draft would be compared against. */
 	const storedRuleFor = useCallback(
 		(ruleId: string | null): StyleRule | undefined => {
 			if (ruleId === null) {
@@ -546,7 +545,6 @@ export default function App({
 		[],
 	);
 
-	/** Close the editor through the existing discard cleanup and apply a view. */
 	const closeEditorForNavigation = useCallback(
 		async (view: RuleListView): Promise<void> => {
 			await handleDiscard();
@@ -560,13 +558,6 @@ export default function App({
 		[handleDiscard],
 	);
 
-	/**
-	 * One guard for every navigation request.
-	 *
-	 * Without an editor the view changes immediately. A clean draft leaves at
-	 * once. A dirty draft only records the target, so the editor, draft, and
-	 * preview stay untouched until the user decides.
-	 */
 	const requestNavigate = useCallback(
 		(view: RuleListView): void => {
 			if (editor === null) {

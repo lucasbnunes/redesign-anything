@@ -48,10 +48,8 @@ export interface CssCodeEditorProps {
 	readOnly?: boolean;
 }
 
-/** The minimum editing height, close to the eight rows of the old textarea. */
 const MIN_HEIGHT = "12rem";
 
-/** Panel-level sizing: the editor never grows past the panel width. */
 const EDITOR_THEME = EditorView.theme({
 	"&": {
 		minHeight: MIN_HEIGHT,
@@ -71,7 +69,6 @@ const EDITOR_THEME = EditorView.theme({
 	},
 });
 
-/** The fixed editing aids from design D3. */
 const BASE_EXTENSIONS: readonly Extension[] = [
 	lineNumbers(),
 	history(),
@@ -91,17 +88,14 @@ const BASE_EXTENSIONS: readonly Extension[] = [
 	EDITOR_THEME,
 ];
 
-/** The syntax theme that matches the resolved interface theme. */
 function editorTheme(theme: ResolvedTheme): Extension {
 	return theme === "dark" ? githubDark : githubLight;
 }
 
-/** The facets that make the surface read-only without disabling it. */
 function readOnlyExtension(readOnly: boolean): Extension {
 	return [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)];
 }
 
-/** Attach the label to the content element as its accessible name. */
 function labelExtension(ariaLabel: string): Extension {
 	return EditorView.contentAttributes.of({ "aria-label": ariaLabel });
 }
@@ -120,7 +114,6 @@ export default function CssCodeEditor({
 	const labelCompartment = useRef(new Compartment());
 	const themeCompartment = useRef(new Compartment());
 	const externalSync = useRef(false);
-	// The first render values seed the view; later changes reconfigure it.
 	const initialValue = useRef(value);
 	const initialReadOnly = useRef(readOnly);
 	const initialLabel = useRef(ariaLabel);
@@ -163,8 +156,6 @@ export default function CssCodeEditor({
 		};
 	}, []);
 
-	// External rewrite path: compare first, dispatch only on a real difference,
-	// and mark the update so the listener does not echo it back as a user edit.
 	useEffect(() => {
 		const instance = view.current;
 		if (instance === null) {

@@ -267,27 +267,27 @@ export default function App({
 	const errorMessage = actionError ?? statusError;
 
 	return (
-		<main className="flex min-h-[15rem] w-[22.5rem] flex-col gap-4 bg-white p-4 text-sm text-slate-900">
+		<main className="flex min-h-[15rem] w-[22.5rem] flex-col gap-4 bg-background p-4 text-sm text-foreground">
 			<header className="flex items-center justify-between gap-3">
 				<h1 className="text-base font-medium leading-tight">
 					Redesign Anything
 				</h1>
 				{connected === null ? (
-					<span className="text-xs text-slate-500" role="status">
+					<span className="text-xs text-muted" role="status">
 						Checking connection…
 					</span>
 				) : (
 					<span
 						role="status"
 						aria-live="polite"
-						className="flex shrink-0 items-center gap-1.5 text-xs text-slate-600"
+						className="flex shrink-0 items-center gap-1.5 text-xs text-muted"
 					>
 						<span
 							aria-hidden="true"
 							className={
 								connected
-									? "size-1.5 rounded-full bg-emerald-600"
-									: "size-1.5 rounded-full bg-amber-500"
+									? "size-1.5 rounded-full bg-success"
+									: "size-1.5 rounded-full bg-warning"
 							}
 						/>
 						{connected ? CONNECTED_LABEL : OFFLINE_LABEL}
@@ -309,29 +309,27 @@ export default function App({
 				>
 					Reconnect
 				</Button>
-				<span className="text-xs text-slate-500">
-					Local changes work offline
-				</span>
+				<span className="text-xs text-muted">Local changes work offline</span>
 			</div>
 
 			{errorMessage !== null ? (
 				<p
 					role="alert"
-					className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-800"
+					className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs leading-5 text-danger-soft-foreground"
 				>
 					{errorMessage}
 				</p>
 			) : null}
 
 			{snapshot.status === "loading" ? (
-				<p className="flex items-center gap-2 text-slate-600" role="status">
+				<p className="flex items-center gap-2 text-muted" role="status">
 					<Spinner size="sm" aria-hidden="true" />
 					Loading the active tab…
 				</p>
 			) : null}
 
 			{snapshot.status === "error" ? (
-				<p role="alert" className="text-xs text-red-800">
+				<p role="alert" className="text-xs text-danger">
 					{snapshot.message}
 				</p>
 			) : null}
@@ -341,7 +339,7 @@ export default function App({
 					<h2 id="page-heading" className="text-sm font-medium">
 						This page
 					</h2>
-					<p className="text-slate-600">
+					<p className="text-muted">
 						This page cannot be controlled. Open a regular HTTP(S) page to pause
 						redesigns and manage its rules.
 					</p>
@@ -367,7 +365,7 @@ export default function App({
 						<h2 id="site-heading" className="text-sm font-medium">
 							Active site
 						</h2>
-						<p className="break-all font-mono text-xs text-slate-600">
+						<p className="break-all font-mono text-xs text-muted">
 							{eligibleTab.origin}
 						</p>
 						<Switch
@@ -399,12 +397,12 @@ export default function App({
 					>
 						<h2 id="rules-heading" className="text-sm font-medium">
 							Matching rules{" "}
-							<span className="tabular-nums text-slate-500">
+							<span className="tabular-nums text-muted">
 								({matchingRules.length})
 							</span>
 						</h2>
 						{matchingRules.length === 0 ? (
-							<p className="text-slate-600">
+							<p className="text-muted">
 								No rules match this page. Use an MCP agent to create one.
 							</p>
 						) : (
@@ -412,13 +410,13 @@ export default function App({
 								{matchingRules.map((rule) => (
 									<li
 										key={rule.id}
-										className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2"
+										className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2"
 									>
 										<div className="min-w-0">
 											<p className="truncate font-medium">
 												{rule.name.trim() === "" ? "Untitled rule" : rule.name}
 											</p>
-											<p className="break-all font-mono text-xs text-slate-600">
+											<p className="break-all font-mono text-xs text-muted">
 												{rule.urlPattern}
 											</p>
 										</div>

@@ -7,7 +7,6 @@
  * background response is committed and the snapshot is read again.
  */
 import { Button } from "@heroui/react/button";
-import { Chip } from "@heroui/react/chip";
 import { Spinner } from "@heroui/react/spinner";
 import { Switch } from "@heroui/react/switch";
 import {
@@ -270,21 +269,29 @@ export default function App({
 	return (
 		<main className="flex min-h-[15rem] w-[22.5rem] flex-col gap-4 bg-white p-4 text-sm text-slate-900">
 			<header className="flex items-center justify-between gap-3">
-				<h1 className="text-base font-semibold">Redesign Anything</h1>
+				<h1 className="text-base font-medium leading-tight">
+					Redesign Anything
+				</h1>
 				{connected === null ? (
 					<span className="text-xs text-slate-500" role="status">
 						Checking connection…
 					</span>
 				) : (
-					<Chip
+					<span
 						role="status"
 						aria-live="polite"
-						size="sm"
-						variant="soft"
-						color={connected ? "success" : "warning"}
+						className="flex shrink-0 items-center gap-1.5 text-xs text-slate-600"
 					>
+						<span
+							aria-hidden="true"
+							className={
+								connected
+									? "size-1.5 rounded-full bg-emerald-600"
+									: "size-1.5 rounded-full bg-amber-500"
+							}
+						/>
 						{connected ? CONNECTED_LABEL : OFFLINE_LABEL}
-					</Chip>
+					</span>
 				)}
 			</header>
 
@@ -295,6 +302,7 @@ export default function App({
 				<Button
 					size="sm"
 					variant="secondary"
+					className="rounded-lg"
 					aria-label="Reconnect"
 					isDisabled={pending?.kind === "reconnect"}
 					onPress={() => void handleReconnect()}
@@ -302,14 +310,14 @@ export default function App({
 					Reconnect
 				</Button>
 				<span className="text-xs text-slate-500">
-					Local changes work offline.
+					Local changes work offline
 				</span>
 			</div>
 
 			{errorMessage !== null ? (
 				<p
 					role="alert"
-					className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-800"
+					className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-800"
 				>
 					{errorMessage}
 				</p>
@@ -330,7 +338,7 @@ export default function App({
 
 			{snapshot.status === "ready" && eligibleTab === null ? (
 				<section aria-labelledby="page-heading" className="flex flex-col gap-2">
-					<h2 id="page-heading" className="text-sm font-semibold">
+					<h2 id="page-heading" className="text-sm font-medium">
 						This page
 					</h2>
 					<p className="text-slate-600">
@@ -340,6 +348,7 @@ export default function App({
 					<Button
 						size="sm"
 						variant="secondary"
+						className="w-fit rounded-lg"
 						aria-label={SIDE_PANEL_LABEL}
 						isDisabled
 					>
@@ -355,7 +364,7 @@ export default function App({
 						className="flex flex-col gap-2"
 						aria-busy={pending?.kind === "origin"}
 					>
-						<h2 id="site-heading" className="text-sm font-semibold">
+						<h2 id="site-heading" className="text-sm font-medium">
 							Active site
 						</h2>
 						<p className="break-all font-mono text-xs text-slate-600">
@@ -388,8 +397,11 @@ export default function App({
 						className="flex flex-col gap-2"
 						aria-busy={pending?.kind === "rule" ? true : undefined}
 					>
-						<h2 id="rules-heading" className="text-sm font-semibold">
-							Matching rules ({matchingRules.length})
+						<h2 id="rules-heading" className="text-sm font-medium">
+							Matching rules{" "}
+							<span className="tabular-nums text-slate-500">
+								({matchingRules.length})
+							</span>
 						</h2>
 						{matchingRules.length === 0 ? (
 							<p className="text-slate-600">
@@ -400,7 +412,7 @@ export default function App({
 								{matchingRules.map((rule) => (
 									<li
 										key={rule.id}
-										className="flex items-center justify-between gap-3 rounded-md border border-slate-200 px-3 py-2"
+										className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2"
 									>
 										<div className="min-w-0">
 											<p className="truncate font-medium">
@@ -440,6 +452,7 @@ export default function App({
 						<Button
 							size="sm"
 							variant="primary"
+							className="rounded-lg"
 							aria-label={SIDE_PANEL_LABEL}
 							isDisabled={pending?.kind === "side-panel"}
 							onPress={handleOpenSidePanel}

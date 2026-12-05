@@ -15,47 +15,27 @@ import {
 	useLayoutEffect,
 	useSyncExternalStore,
 } from "react";
+import {
+	applyThemeToElement,
+	type ResolvedTheme,
+	readColorScheme,
+	subscribeToColorScheme,
+} from "./color-scheme";
 
-/** The concrete theme applied to the document. */
-export type ResolvedTheme = "light" | "dark";
-
-const PREFERS_DARK_MEDIA = "(prefers-color-scheme: dark)";
+export type { ResolvedTheme } from "./color-scheme";
 
 const ThemeContext = createContext<ResolvedTheme>("light");
 
-function colorSchemeQuery(): MediaQueryList | null {
-	if (
-		typeof window === "undefined" ||
-		typeof window.matchMedia !== "function"
-	) {
-		return null;
-	}
-	return window.matchMedia(PREFERS_DARK_MEDIA);
+function view(): Window | null {
+	return typeof window === "undefined" ? null : window;
 }
 
-function subscribeToColorScheme(onChange: () => void): () => void {
-	const query = colorSchemeQuery();
-	if (query === null) {
-		return () => undefined;
-	}
-	query.addEventListener("change", onChange);
-	return () => {
-		query.removeEventListener("change", onChange);
-	};
+function subscribe(onChange: () => void): () => void {
+	return subscribeToColorScheme(view(), onChange);
 }
 
-function readColorScheme(): ResolvedTheme {
-	return colorSchemeQuery()?.matches === true ? "dark" : "light";
-}
-
-function applyTheme(theme: ResolvedTheme): void {
-	if (typeof document === "undefined") {
-		return;
-	}
-	const root = document.documentElement;
-	root.classList.toggle("dark", theme === "dark");
-	root.classList.toggle("light", theme === "light");
-	root.setAttribute("data-theme", theme);
+function read(): ResolvedTheme {
+	return readColorScheme(view());
 }
 
 /** Props for {@link ThemeProvider}. */
@@ -66,13 +46,16 @@ export interface ThemeProviderProps {
 /** Follow the user's OS color-scheme preference for the whole app. */
 export function ThemeProvider({ children }: ThemeProviderProps) {
 	const theme = useSyncExternalStore<ResolvedTheme>(
-		subscribeToColorScheme,
-		readColorScheme,
+		subscribe,
+		read,
 		() => "light",
 	);
 
 	useLayoutEffect(() => {
-		applyTheme(theme);
+		if (typeof document === "undefined") {
+			return;
+		}
+		applyThemeToElement(document.documentElement, theme);
 	}, [theme]);
 
 	return (

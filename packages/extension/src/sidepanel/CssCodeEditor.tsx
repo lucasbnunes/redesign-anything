@@ -193,7 +193,7 @@ export default function CssCodeEditor({
 	return (
 		<div
 			ref={host}
-			className="w-full overflow-hidden rounded-md border border-slate-300 text-slate-900 focus-within:ring-2 focus-within:ring-slate-400"
+			className="w-full overflow-hidden rounded-lg border border-slate-300 text-slate-900 transition-colors focus-within:border-slate-400 focus-within:ring-2 focus-within:ring-slate-200"
 		/>
 	);
 }

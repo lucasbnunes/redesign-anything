@@ -177,10 +177,11 @@ export interface RuleEditorProps {
 	onUndo(): void;
 }
 
-const FIELD_CLASS =
-	"w-full rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-900";
-const FIELD_LABEL_CLASS = "text-xs font-medium text-slate-700";
-const FIELD_WRAPPER_CLASS = "flex flex-col gap-1";
+const FIELD_BASE =
+	"h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
+const FIELD_CLASS = `${FIELD_BASE} w-full`;
+const FIELD_LABEL_CLASS = "text-xs font-medium text-slate-600";
+const FIELD_WRAPPER_CLASS = "flex flex-col gap-2";
 
 export default function RuleEditor({
 	session,
@@ -213,23 +214,24 @@ export default function RuleEditor({
 		<section
 			aria-label={session.ruleId === null ? "Create rule" : "Edit rule"}
 			aria-busy={isSaving}
-			className="flex flex-col gap-3 rounded-md border border-slate-200 p-3"
+			className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4"
 		>
 			<header className="flex items-center justify-between gap-2">
 				<div className="flex min-w-0 items-center gap-2">
 					<Button
 						size="sm"
-						variant="secondary"
+						variant="ghost"
+						className="rounded-lg px-2 text-slate-600"
 						aria-label={BACK_TO_RULES_LABEL}
 						isDisabled={disabled}
 						onPress={onBack}
 					>
 						{BACK_TO_RULES_LABEL}
 					</Button>
-					<h2 className="text-sm font-semibold">{heading}</h2>
+					<h2 className="text-sm font-medium">{heading}</h2>
 				</div>
 				{session.baselineVersion === null ? null : (
-					<span className="text-xs text-slate-500">
+					<span className="text-xs tabular-nums text-slate-500">
 						Version {session.baselineVersion}
 					</span>
 				)}
@@ -239,7 +241,7 @@ export default function RuleEditor({
 				<p
 					role="status"
 					data-external-change="true"
-					className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900"
+					className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
 				>
 					{externalNotice}
 				</p>
@@ -249,7 +251,7 @@ export default function RuleEditor({
 				<ul
 					role="alert"
 					aria-label={RULE_FORM_ERRORS_LABEL}
-					className="flex flex-col gap-1 rounded-md bg-red-50 px-3 py-2 text-xs text-red-800"
+					className="flex flex-col gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-800"
 				>
 					{errors.map((message) => (
 						<li key={message}>{message}</li>
@@ -331,7 +333,7 @@ export default function RuleEditor({
 					<input
 						id="sidepanel-rule-priority"
 						aria-label={RULE_PRIORITY_LABEL}
-						className="w-24 rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-900"
+						className={`${FIELD_BASE} w-24 tabular-nums`}
 						inputMode="numeric"
 						value={draft.priority}
 						disabled={disabled}
@@ -350,7 +352,7 @@ export default function RuleEditor({
 						<Switch.Control>
 							<Switch.Thumb />
 						</Switch.Control>
-						<span className="text-xs text-slate-700">
+						<span className="text-xs text-slate-600">
 							{draft.enabled ? "Enabled" : "Disabled"}
 						</span>
 					</Switch.Content>
@@ -361,6 +363,7 @@ export default function RuleEditor({
 				<Button
 					size="sm"
 					variant="primary"
+					className="rounded-lg"
 					aria-label={SAVE_RULE_LABEL}
 					isDisabled={disabled}
 					onPress={onSave}
@@ -370,6 +373,7 @@ export default function RuleEditor({
 				<Button
 					size="sm"
 					variant="secondary"
+					className="rounded-lg"
 					aria-label={DISCARD_RULE_LABEL}
 					isDisabled={disabled}
 					onPress={onDiscard}
@@ -381,18 +385,18 @@ export default function RuleEditor({
 			{session.ruleId === null ? null : (
 				<section
 					aria-label={REVISION_HISTORY_LABEL}
-					className="flex flex-col gap-2 rounded-md border border-slate-200 p-3"
+					className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3"
 				>
-					<h3 className="text-xs font-semibold text-slate-700">
+					<h3 className="text-xs font-medium text-slate-600">
 						{REVISION_HISTORY_LABEL}
 					</h3>
 
 					{history.length === 0 ? (
-						<p className="text-xs text-slate-500" role="status">
+						<p className="text-xs leading-5 text-slate-500" role="status">
 							{REVISION_EMPTY_LABEL}
 						</p>
 					) : (
-						<>
+						<div className={FIELD_WRAPPER_CLASS}>
 							<label
 								className={FIELD_LABEL_CLASS}
 								htmlFor="sidepanel-rule-revision"
@@ -425,6 +429,7 @@ export default function RuleEditor({
 							<Button
 								size="sm"
 								variant="secondary"
+								className="rounded-lg self-start"
 								aria-label={REVERT_REVISION_LABEL}
 								isDisabled={rollbackDisabled || revisionSelection === null}
 								onPress={() => {
@@ -435,12 +440,13 @@ export default function RuleEditor({
 							>
 								{isReverting ? "Restoring…" : "Restore revision"}
 							</Button>
-						</>
+						</div>
 					)}
 
 					<Button
 						size="sm"
 						variant="secondary"
+						className="rounded-lg self-start"
 						aria-label={UNDO_REVISION_LABEL}
 						isDisabled={rollbackDisabled}
 						onPress={onUndo}
@@ -452,7 +458,7 @@ export default function RuleEditor({
 						<p
 							role="status"
 							data-rollback-unavailable="true"
-							className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900"
+							className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
 						>
 							{REVISION_OFFLINE_MESSAGE}
 						</p>

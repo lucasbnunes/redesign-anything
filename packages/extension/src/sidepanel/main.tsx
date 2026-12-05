@@ -8,6 +8,7 @@
  */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { ThemeProvider } from "../theme/ThemeProvider";
 import { createUserControlClient } from "../user-control";
 import App from "./App.tsx";
 import {
@@ -61,6 +62,8 @@ globalThis.addEventListener?.("pagehide", discardPreviews);
 
 createRoot(rootElement).render(
 	<StrictMode>
-		<App bridge={bridge} adapter={adapter} />
+		<ThemeProvider>
+			<App bridge={bridge} adapter={adapter} />
+		</ThemeProvider>
 	</StrictMode>,
 );

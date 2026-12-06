@@ -14,7 +14,7 @@
 		"build": "tsc -b && node scripts/build.mjs",
 		"check": "biome check --write .",
 		"typecheck": "tsc -b",
-		"test": "vitest run --root ../.. --config vitest.config.ts --project mcp-server --passWithNoTests"
+		"test": "vitest run --root ../.. --config vitest.config.ts --project mcp-server"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "^1.32.2",

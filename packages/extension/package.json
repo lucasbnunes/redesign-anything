@@ -10,7 +10,7 @@
 		"preview": "vite preview",
 		"check": "biome check --write .",
 		"typecheck": "tsc -b",
-		"test": "vitest run --root ../.. --config vitest.config.ts --project extension --passWithNoTests"
+		"test": "vitest run --root ../.. --config vitest.config.ts --project extension"
 	},
 	"dependencies": {
 		"@codemirror/autocomplete": "^6.20.4",

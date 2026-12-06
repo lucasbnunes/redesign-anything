@@ -9,6 +9,7 @@
  * updates a timestamp.
  */
 import type {
+	CssPreviewEntry,
 	ExtensionMessage,
 	RuleSummary,
 	StyleRule,
@@ -142,6 +143,24 @@ export class LeaderExtensionSync implements ExtensionSyncHandler {
 			protocolVersion: PROTOCOL_VERSION,
 			type: "rule-update",
 			rule,
+		});
+		for (const socket of this.#sockets) {
+			safeSend(socket, payload);
+		}
+	}
+
+	/**
+	 * Push one ephemeral preview set or clear to every connected extension.
+	 *
+	 * Content is sent only over the socket: it never enters storage,
+	 * summaries, or reconciliation. A null entry clears the preview.
+	 */
+	broadcastPreview(ruleId: string, entry: CssPreviewEntry | null): void {
+		const payload = encode({
+			protocolVersion: PROTOCOL_VERSION,
+			type: "preview-update",
+			ruleId,
+			entry,
 		});
 		for (const socket of this.#sockets) {
 			safeSend(socket, payload);

@@ -10,6 +10,7 @@ import {
 	type RuleApplication,
 } from "./application.js";
 import type { BrowserApplication } from "./browser-broker.js";
+import { LeaderExtensionSync } from "./extension-sync.js";
 import { RuleService } from "./service.js";
 import { RuleStorage } from "./storage.js";
 import type { ExternalStylesheetEdit } from "./watcher.js";
@@ -51,6 +52,7 @@ export interface LeaderResources {
 	storage: RuleStorage;
 	service: RuleService;
 	watcher: StylesheetWatcher;
+	sync: LeaderExtensionSync;
 	application: RuleApplication;
 	close: () => Promise<void>;
 }
@@ -94,6 +96,7 @@ export async function openLeaderResources(
 			: { debounceMs: options.debounceMs }),
 	});
 
+	const sync = new LeaderExtensionSync(storage);
 	const unsubscribe = storage.subscribe((changes) => {
 		for (const stylesheet of changes.stylesheets) {
 			watcher.markExpected(stylesheet.path, stylesheet.css);
@@ -113,10 +116,8 @@ export async function openLeaderResources(
 		storage,
 		service,
 		watcher,
-		application:
-			options.browser === undefined
-				? createLeaderApplication(service)
-				: createLeaderApplication(service, options.browser),
+		sync,
+		application: createLeaderApplication(service, options.browser, sync),
 		close: async () => {
 			unsubscribe();
 			service.close();

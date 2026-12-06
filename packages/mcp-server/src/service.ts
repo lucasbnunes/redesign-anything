@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type {
 	CssPatch,
+	CssPreviewEntry,
 	PatternType,
 	RuleSummary,
 	StyleRule,
@@ -135,6 +136,30 @@ export interface RevertRuleInput {
 }
 
 /**
+ * Input for {@link RuleService.previewRule}.
+ *
+ * Exactly one action is required; the RPC envelope validates this, and the
+ * service repeats the check so direct callers cannot bypass it.
+ */
+export interface PreviewRuleInput {
+	id: string;
+	css?: string | undefined;
+	clear?: boolean | undefined;
+}
+
+/**
+ * One accepted preview resolution before delivery.
+ *
+ * `entry` is the exact storage entry to show, or null to remove the preview.
+ * The service never writes these values to rule storage.
+ */
+export interface PreviewRuleResolution {
+	id: string;
+	baseVersion: number;
+	entry: CssPreviewEntry | null;
+}
+
+/**
  * Options for {@link RuleService}.
  */
 export interface RuleServiceOptions {
@@ -261,6 +286,49 @@ export class RuleService {
 			throw notFound(ruleId);
 		}
 		return rule;
+	}
+
+	/**
+	 * Resolve one ephemeral preview action without changing rule state.
+	 *
+	 * The call only reads the committed rule: it stamps the current version as
+	 * the preview base version and normalizes supplied CSS. No version,
+	 * revision, timestamp, stylesheet, or history file is touched.
+	 */
+	previewRule(input: PreviewRuleInput): PreviewRuleResolution {
+		const rule = this.#storage.getRule(input.id);
+		if (rule === undefined) {
+			throw notFound(input.id);
+		}
+		if (rule.deletedAt !== undefined) {
+			throw deleted(input.id);
+		}
+
+		if (input.clear === true) {
+			if (input.css !== undefined) {
+				throw new RuleServiceError(
+					"invalid_params",
+					"preview_rule requires exactly one of css or clear",
+				);
+			}
+			return { id: rule.id, baseVersion: rule.version, entry: null };
+		}
+
+		if (input.clear === false || input.css === undefined) {
+			throw new RuleServiceError(
+				"invalid_params",
+				"preview_rule requires exactly one of css or clear",
+			);
+		}
+
+		return {
+			id: rule.id,
+			baseVersion: rule.version,
+			entry: {
+				css: normalizeCssNewlines(input.css),
+				baseVersion: rule.version,
+			},
+		};
 	}
 
 	/**

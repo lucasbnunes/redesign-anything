@@ -194,8 +194,7 @@ export class FloatingControls {
 		return (
 			!this.#disposed &&
 			generation === this.#generation &&
-			this.#latest !== null &&
-			this.#latest.eligible &&
+			this.#latest?.eligible === true &&
 			this.#document.body !== null
 		);
 	}

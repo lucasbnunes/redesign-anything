@@ -7,7 +7,7 @@
 	},
 	"files": {
 		"ignoreUnknown": false,
-		"includes": ["**", "!openspec", "!.agents"]
+		"includes": ["**", "!openspec", "!.agents", "!skills-lock.json"]
 	},
 	"formatter": {
 		"enabled": true,

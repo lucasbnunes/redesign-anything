@@ -17,10 +17,6 @@ dist-ssr
 packages/extension/dist
 packages/extension/release
 
-# Obsolete root build output from the pre-workspace layout. Kept ignored.
-/dist
-/release
-
 # Verification skill run state and proof artifacts
 .agents/skills/verify-redesign-anything/evidence/
 .agents/skills/verify-redesign-anything/state.json

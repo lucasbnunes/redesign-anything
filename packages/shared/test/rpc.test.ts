@@ -5,6 +5,8 @@ import {
 	FollowerMessageSchema,
 	PingMessageSchema,
 	PROTOCOL_VERSION,
+	PreviewRuleParamsSchema,
+	PreviewUpdateMessageSchema,
 	RpcOperationSchema,
 	RpcRequestSchema,
 	RpcResponseSchema,
@@ -212,6 +214,89 @@ describe("WebSocketMessageSchema", () => {
 	});
 });
 
+describe("PreviewUpdateMessageSchema", () => {
+	it("accepts a set payload with a validated preview entry", () => {
+		const message = {
+			protocolVersion: PROTOCOL_VERSION,
+			type: "preview-update",
+			ruleId: "rule-1",
+			entry: { css: "body { color: red; }", baseVersion: 2 },
+		};
+
+		expect(PreviewUpdateMessageSchema.safeParse(message).success).toBe(true);
+		expect(WebSocketMessageSchema.safeParse(message).success).toBe(true);
+	});
+
+	it("accepts a clear payload", () => {
+		const message = {
+			protocolVersion: PROTOCOL_VERSION,
+			type: "preview-update",
+			ruleId: "rule-1",
+			entry: null,
+		};
+
+		expect(PreviewUpdateMessageSchema.safeParse(message).success).toBe(true);
+		expect(WebSocketMessageSchema.safeParse(message).success).toBe(true);
+	});
+
+	it("rejects a malformed preview entry", () => {
+		expect(
+			WebSocketMessageSchema.safeParse({
+				protocolVersion: PROTOCOL_VERSION,
+				type: "preview-update",
+				ruleId: "rule-1",
+				entry: { css: "body { }", baseVersion: 0 },
+			}).success,
+		).toBe(false);
+	});
+
+	it("rejects a missing entry and an empty rule ID", () => {
+		expect(
+			WebSocketMessageSchema.safeParse({
+				protocolVersion: PROTOCOL_VERSION,
+				type: "preview-update",
+				ruleId: "rule-1",
+			}).success,
+		).toBe(false);
+		expect(
+			WebSocketMessageSchema.safeParse({
+				protocolVersion: PROTOCOL_VERSION,
+				type: "preview-update",
+				ruleId: "",
+				entry: null,
+			}).success,
+		).toBe(false);
+	});
+});
+
+describe("PreviewRuleParamsSchema", () => {
+	it("accepts a set call", () => {
+		expect(
+			PreviewRuleParamsSchema.safeParse({
+				id: "rule-1",
+				css: "body { color: red; }",
+			}).success,
+		).toBe(true);
+	});
+
+	it("accepts a clear call", () => {
+		expect(
+			PreviewRuleParamsSchema.safeParse({ id: "rule-1", clear: true }).success,
+		).toBe(true);
+	});
+
+	it.each([
+		["both actions", { id: "rule-1", css: "body { }", clear: true }],
+		["neither action", { id: "rule-1" }],
+		["clear false", { id: "rule-1", clear: false }],
+		["empty id", { id: "", css: "body { }" }],
+		["non-string css", { id: "rule-1", css: 42 }],
+		["unknown key", { id: "rule-1", css: "body { }", extra: true }],
+	])("rejects %s", (_label, params) => {
+		expect(PreviewRuleParamsSchema.safeParse(params).success).toBe(false);
+	});
+});
+
 describe("peer role unions", () => {
 	it("accepts extension messages on the extension union", () => {
 		for (const message of validMessages()) {
@@ -274,6 +359,16 @@ describe("RpcRequestSchema", () => {
 					id: "rule-1",
 					patches: [{ search: "red", replacement: "blue" }],
 				},
+			}).success,
+		).toBe(true);
+	});
+
+	it("accepts a preview_rule operation envelope", () => {
+		expect(
+			RpcRequestSchema.safeParse({
+				protocolVersion: PROTOCOL_VERSION,
+				operation: "preview_rule",
+				params: { id: "rule-1", css: "body { color: red; }" },
 			}).success,
 		).toBe(true);
 	});
@@ -754,12 +849,13 @@ describe("browser messages on the WebSocket unions", () => {
 			"toggle_rule",
 			"delete_rule",
 			"revert_rule",
+			"preview_rule",
 			"list_tabs",
 			"inspect_dom",
 			"get_computed_styles",
 			"capture_screenshot",
 		]);
-		expect(RpcOperationSchema.options).toHaveLength(11);
+		expect(RpcOperationSchema.options).toHaveLength(12);
 	});
 
 	it("accepts browser operations on RPC requests", () => {

@@ -3,7 +3,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { StyleRule } from "@redesign-anything/shared";
+import type { PreviewRuleParams, StyleRule } from "@redesign-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuleApplication } from "../src/application.js";
 import {
@@ -14,6 +14,7 @@ import {
 } from "../src/application.js";
 import type { BrowserApplication } from "../src/browser-broker.js";
 import { BrowserServiceError } from "../src/browser-broker.js";
+import { LeaderExtensionSync } from "../src/extension-sync.js";
 import { startRuleServer } from "../src/index.js";
 import { createRuleMcpServer } from "../src/server.js";
 import { RuleService } from "../src/service.js";
@@ -121,7 +122,7 @@ const createInput = {
 } as const;
 
 describe("MCP tool discovery", () => {
-	it("lists all eleven tools with their required input fields", async () => {
+	it("lists all twelve tools with their required input fields", async () => {
 		const fixture = await createFixture();
 		const { client } = await connectServer(fixture.application);
 
@@ -136,6 +137,7 @@ describe("MCP tool discovery", () => {
 			"list_rules",
 			"list_tabs",
 			"patch_rule_css",
+			"preview_rule",
 			"revert_rule",
 			"toggle_rule",
 			"upsert_rule",
@@ -156,6 +158,7 @@ describe("MCP tool discovery", () => {
 			list_rules: [],
 			list_tabs: [],
 			patch_rule_css: ["id", "patches"],
+			preview_rule: ["id"],
 			revert_rule: ["id"],
 			toggle_rule: ["enabled", "id"],
 			upsert_rule: ["css", "name", "urlPattern"],
@@ -292,6 +295,49 @@ describe("MCP rule tool results", () => {
 		).rejects.toMatchObject({ code: "rule_not_found" });
 	});
 
+	it("returns the preview payload without changing the stored rule", async () => {
+		const fixture = await createFixture(1_000_000);
+		const broadcastPreview = vi.fn();
+		const application = createLeaderApplication(fixture.service, undefined, {
+			size: 1,
+			broadcastPreview,
+		});
+		const { client } = await connectServer(application);
+
+		const created = ruleOf(
+			(await client.callTool({
+				name: "upsert_rule",
+				arguments: createInput,
+			})) as CallToolResult,
+		);
+
+		const preview = (await client.callTool({
+			name: "preview_rule",
+			arguments: {
+				id: created.id,
+				css: "body { color: blue; }",
+			},
+		})) as CallToolResult;
+
+		expect(payloadOf(preview)).toEqual({
+			id: created.id,
+			baseVersion: 1,
+			cleared: false,
+		});
+		expect(broadcastPreview).toHaveBeenCalledWith(created.id, {
+			css: "body { color: blue; }",
+			baseVersion: 1,
+		});
+		expect(
+			ruleOf(
+				(await client.callTool({
+					name: "get_rule",
+					arguments: { id: created.id },
+				})) as CallToolResult,
+			),
+		).toEqual(created);
+	});
+
 	it("serializes both the JSON text and structured content", async () => {
 		const fixture = await createFixture();
 		const { client } = await connectServer(fixture.application);
@@ -409,6 +455,83 @@ describe("MCP rule tool validation", () => {
 	});
 });
 
+describe("leader preview delivery", () => {
+	it("broadcasts set and clear messages to connected extension sockets", async () => {
+		const fixture = await createFixture(1_000_000);
+		const created = await fixture.service.upsertRule(createInput);
+		const sent: string[] = [];
+		const sync = new LeaderExtensionSync(fixture.storage);
+		const socket = {
+			send: (data: string) => {
+				sent.push(data);
+			},
+			close: () => undefined,
+		};
+		sync.add(socket);
+		const application = createLeaderApplication(
+			fixture.service,
+			undefined,
+			sync,
+		);
+
+		const setResult = await application.previewRule({
+			id: created.id,
+			css: "body { color: blue; }",
+		});
+		const clearResult = await application.previewRule({
+			id: created.id,
+			clear: true,
+		});
+
+		expect(setResult).toEqual({
+			id: created.id,
+			baseVersion: 1,
+			cleared: false,
+		});
+		expect(clearResult).toEqual({
+			id: created.id,
+			baseVersion: 1,
+			cleared: true,
+		});
+		expect(sent.map((payload) => JSON.parse(payload))).toEqual([
+			{
+				protocolVersion: 1,
+				type: "preview-update",
+				ruleId: created.id,
+				entry: { css: "body { color: blue; }", baseVersion: 1 },
+			},
+			{
+				protocolVersion: 1,
+				type: "preview-update",
+				ruleId: created.id,
+				entry: null,
+			},
+		]);
+		expect(fixture.storage.getRule(created.id)).toEqual(created);
+	});
+
+	it("returns a structured error when no extension is connected", async () => {
+		const fixture = await createFixture();
+		const created = await fixture.service.upsertRule(createInput);
+		const application = createLeaderApplication(
+			fixture.service,
+			undefined,
+			new LeaderExtensionSync(fixture.storage),
+		);
+
+		await expect(
+			application.previewRule({
+				id: created.id,
+				css: "body { color: blue; }",
+			}),
+		).rejects.toMatchObject({
+			code: "extension_unavailable",
+			message: expect.stringContaining("extension"),
+		});
+		expect(fixture.storage.getRule(created.id)).toEqual(created);
+	});
+});
+
 describe("follower RPC forwarding", () => {
 	it("posts validated envelopes through the fetch-based transport", async () => {
 		const fixture = await createFixture(1_000_000);
@@ -494,6 +617,55 @@ describe("follower RPC forwarding", () => {
 		await expect(follower.getRule({ id: "x" })).rejects.toMatchObject({
 			code: "protocol_error",
 		});
+	});
+
+	it("forwards preview_rule with identical validation results", async () => {
+		const fixture = await createFixture(1_000_000);
+		const created = await fixture.service.upsertRule(createInput);
+		const sent: string[] = [];
+		const sync = new LeaderExtensionSync(fixture.storage);
+		sync.add({
+			send: (data: string) => {
+				sent.push(data);
+			},
+			close: () => undefined,
+		});
+		const leader = createLeaderApplication(fixture.service, undefined, sync);
+		const requests: unknown[] = [];
+		const follower = createFollowerApplication(async (request) => {
+			requests.push(request);
+			return handleRpcRequest(leader, request);
+		});
+
+		await expect(
+			follower.previewRule({
+				id: created.id,
+				css: "body { color: blue; }",
+			}),
+		).resolves.toEqual({
+			id: created.id,
+			baseVersion: 1,
+			cleared: false,
+		});
+		await expect(
+			follower.previewRule({ id: created.id, clear: true }),
+		).resolves.toEqual({
+			id: created.id,
+			baseVersion: 1,
+			cleared: true,
+		});
+		await expect(
+			follower.previewRule({
+				id: created.id,
+				css: "body { }",
+				clear: true,
+			} as unknown as PreviewRuleParams),
+		).rejects.toMatchObject({ code: "invalid_params" });
+
+		expect(
+			requests.map((request) => (request as { operation?: string }).operation),
+		).toEqual(["preview_rule", "preview_rule", "preview_rule"]);
+		expect(sent).toHaveLength(2);
 	});
 
 	it("returns invalid parameter errors from the RPC dispatcher", async () => {

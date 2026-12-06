@@ -6,6 +6,7 @@ import {
 	type StyleRule,
 } from "@redesign-anything/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CSS_PREVIEWS_STORAGE_KEY } from "./storage";
 import {
 	createSyncController,
 	RECONNECT_ALARM_NAME,
@@ -550,6 +551,126 @@ describe("SyncController validation and storage", () => {
 			(env.chrome.data.cssPreviews as Record<string, { css: string }>)["rule-a"]
 				?.css,
 		).toBe("body { color: preview; }");
+		env.controller.stop();
+	});
+});
+
+describe("SyncController preview updates", () => {
+	const entry = { css: "body { color: blue; }", baseVersion: 1 };
+
+	it("writes only the named preview entry", async () => {
+		const env = setup([makeRule()]);
+		await env.startAndOpen();
+		const writesBefore = env.chrome.writes.length;
+
+		env.harness.latest().receive({
+			protocolVersion: PROTOCOL_VERSION,
+			type: "preview-update",
+			ruleId: "rule-a",
+			entry,
+		});
+		await env.flush();
+
+		expect(env.chrome.data[CSS_PREVIEWS_STORAGE_KEY]).toEqual({
+			"rule-a": entry,
+		});
+		const writes = env.chrome.writes.slice(writesBefore);
+		expect(writes).toHaveLength(1);
+		expect(Object.keys(writes[0] ?? {})).toEqual([CSS_PREVIEWS_STORAGE_KEY]);
+		expect(storedRules(env.chrome)).toEqual([makeRule()]);
+		expect(env.harness.latest().messagesOfType("rule-update")).toHaveLength(0);
+		env.controller.stop();
+	});
+
+	it("replaces a preview and preserves other rule entries", async () => {
+		const env = setup([makeRule()]);
+		await env.startAndOpen();
+		const other = { css: "a { color: green; }", baseVersion: 2 };
+		env.chrome.setExternal({
+			[CSS_PREVIEWS_STORAGE_KEY]: { "rule-other": other },
+		});
+		const writesBefore = env.chrome.writes.length;
+
+		env.harness.latest().receive({
+			protocolVersion: PROTOCOL_VERSION,
+			type: "preview-update",
+			ruleId: "rule-a",
+			entry,
+		});
+		await env.flush();
+		env.harness.latest().receive({
+			protocolVersion: PROTOCOL_VERSION,
+			type: "preview-update",
+			ruleId: "rule-a",
+			entry: { css: "body { color: purple; }", baseVersion: 1 },
+		});
+		await env.flush();
+
+		expect(env.chrome.data[CSS_PREVIEWS_STORAGE_KEY]).toEqual({
+			"rule-other": other,
+			"rule-a": { css: "body { color: purple; }", baseVersion: 1 },
+		});
+		expect(env.chrome.writes.slice(writesBefore)).toHaveLength(2);
+		env.controller.stop();
+	});
+
+	it("removes a preview and is a no-op when it is already absent", async () => {
+		const env = setup([makeRule()]);
+		await env.startAndOpen();
+		env.chrome.setExternal({
+			[CSS_PREVIEWS_STORAGE_KEY]: {
+				"rule-a": entry,
+				"rule-other": { css: "a { }", baseVersion: 2 },
+			},
+		});
+		const writesBefore = env.chrome.writes.length;
+
+		env.harness.latest().receive({
+			protocolVersion: PROTOCOL_VERSION,
+			type: "preview-update",
+			ruleId: "rule-a",
+			entry: null,
+		});
+		await env.flush();
+
+		expect(env.chrome.data[CSS_PREVIEWS_STORAGE_KEY]).toEqual({
+			"rule-other": { css: "a { }", baseVersion: 2 },
+		});
+		const writesAfterClear = env.chrome.writes.length;
+		expect(writesAfterClear).toBe(writesBefore + 1);
+
+		env.harness.latest().receive({
+			protocolVersion: PROTOCOL_VERSION,
+			type: "preview-update",
+			ruleId: "rule-a",
+			entry: null,
+		});
+		await env.flush();
+
+		expect(env.chrome.writes).toHaveLength(writesAfterClear);
+		expect(storedRules(env.chrome)).toEqual([makeRule()]);
+		env.controller.stop();
+	});
+
+	it("rejects a malformed entry without touching preview storage", async () => {
+		const env = setup([makeRule()]);
+		await env.startAndOpen();
+		const writesBefore = env.chrome.writes.length;
+
+		env.harness.latest().receive({
+			protocolVersion: PROTOCOL_VERSION,
+			type: "preview-update",
+			ruleId: "rule-a",
+			entry: { css: "body { }", baseVersion: 0 },
+		});
+		await env.flush();
+
+		expect(env.controller.protocolErrors).toHaveLength(1);
+		expect(env.chrome.data[CSS_PREVIEWS_STORAGE_KEY]).toBeUndefined();
+		expect(env.chrome.writes).toHaveLength(writesBefore);
+		expect(env.harness.latest().messagesOfType("protocol-error")).toHaveLength(
+			1,
+		);
 		env.controller.stop();
 	});
 });

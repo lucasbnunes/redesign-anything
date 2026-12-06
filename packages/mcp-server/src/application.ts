@@ -2,9 +2,12 @@ import type {
 	BrowserOperation,
 	BrowserResult,
 	CaptureScreenshotResult,
+	CssPreviewEntry,
 	GetComputedStylesResult,
 	InspectDomResult,
 	ListTabsResult,
+	PreviewRuleParams,
+	PreviewRuleResult,
 	RpcOperation,
 	RpcRequest,
 	RpcResponse,
@@ -18,6 +21,8 @@ import {
 	ListTabsParamsSchema,
 	PatternTypeSchema,
 	PROTOCOL_VERSION,
+	PreviewRuleParamsSchema,
+	PreviewRuleResultSchema,
 	RpcRequestSchema,
 	RpcResponseSchema,
 	RuleSummarySchema,
@@ -25,6 +30,7 @@ import {
 } from "@redesign-anything/shared";
 import { z } from "zod";
 import {
+	BROWSER_BROKER_ERROR_CODES,
 	type BrowserApplication,
 	BrowserServiceError,
 	createUnavailableBrowserApplication,
@@ -43,6 +49,19 @@ import type {
 import { RuleServiceError } from "./service.js";
 
 /**
+ * The leader's ephemeral preview transport.
+ *
+ * The leader sync layer implements this; keeping it structural lets rule-only
+ * tests omit an extension connection without importing WebSocket machinery.
+ */
+export interface PreviewDelivery {
+	/** Number of connected extension peers. */
+	readonly size: number;
+	/** Send one set or clear message to every connected extension. */
+	broadcastPreview(ruleId: string, entry: CssPreviewEntry | null): void;
+}
+
+/**
  * The single application interface behind every MCP rule and browser tool.
  *
  * Both the leader (local service plus browser broker) and the follower (leader
@@ -57,6 +76,7 @@ export interface RuleApplication extends BrowserApplication {
 	toggleRule(input: ToggleRuleInput): Promise<StyleRule>;
 	deleteRule(input: DeleteRuleInput): Promise<StyleRule>;
 	revertRule(input: RevertRuleInput): Promise<StyleRule>;
+	previewRule(input: PreviewRuleParams): Promise<PreviewRuleResult>;
 }
 
 /**
@@ -128,6 +148,7 @@ const RuleListResultSchema = z.array(RuleSummarySchema);
 export function createLeaderApplication(
 	service: RuleService,
 	browser: BrowserApplication = createUnavailableBrowserApplication(),
+	preview: PreviewDelivery | undefined = undefined,
 ): RuleApplication {
 	return {
 		listRules: async (input) => service.listRules(input),
@@ -137,6 +158,23 @@ export function createLeaderApplication(
 		toggleRule: async (input) => service.toggleRule(input),
 		deleteRule: async (input) => service.deleteRule(input),
 		revertRule: async (input) => service.revertRule(input),
+		previewRule: async (input) => {
+			// Resolve against the authoritative store first so unknown and
+			// tombstoned IDs report their rule failure even with no extension.
+			const resolution = service.previewRule(input);
+			if (preview === undefined || preview.size === 0) {
+				throw new BrowserServiceError(
+					BROWSER_BROKER_ERROR_CODES.extensionUnavailable,
+					"No browser extension is connected to show the preview",
+				);
+			}
+			preview.broadcastPreview(resolution.id, resolution.entry);
+			return {
+				id: resolution.id,
+				baseVersion: resolution.baseVersion,
+				cleared: resolution.entry === null,
+			};
+		},
 		listTabs: async (input) => browser.listTabs(input),
 		inspectDom: async (input) => browser.inspectDom(input),
 		getComputedStyles: async (input) => browser.getComputedStyles(input),
@@ -255,6 +293,17 @@ export function createFollowerApplication(send: RpcSend): RuleApplication {
 		return parsed.data;
 	};
 
+	const previewResult = (value: unknown): PreviewRuleResult => {
+		const parsed = PreviewRuleResultSchema.safeParse(value);
+		if (!parsed.success) {
+			throw new RuleServiceError(
+				"protocol_error",
+				`Leader returned an invalid preview result: ${parsed.error.message}`,
+			);
+		}
+		return parsed.data;
+	};
+
 	/**
 	 * Forward one browser operation and validate its operation-specific result.
 	 *
@@ -290,6 +339,8 @@ export function createFollowerApplication(send: RpcSend): RuleApplication {
 			ruleResult(await call("delete_rule", toParams(input)), input.id),
 		revertRule: async (input) =>
 			ruleResult(await call("revert_rule", toParams(input)), input.id),
+		previewRule: async (input) =>
+			previewResult(await call("preview_rule", toParams(input))),
 		listTabs: async (input) =>
 			(await browserResult("list_tabs", toParams(input))) as ListTabsResult,
 		inspectDom: async (input) =>
@@ -398,6 +449,10 @@ async function dispatchOperation(
 		case "revert_rule":
 			return application.revertRule(
 				parseParams(RevertRuleParamsSchema, operation, params),
+			);
+		case "preview_rule":
+			return application.previewRule(
+				parseParams(PreviewRuleParamsSchema, operation, params),
 			);
 		case "list_tabs":
 			return application.listTabs(

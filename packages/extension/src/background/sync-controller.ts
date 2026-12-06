@@ -9,6 +9,7 @@
  */
 import {
 	type BrowserRequestMessage,
+	type CssPreviewEntry,
 	canonicalRuleEncoding,
 	compareRules,
 	createRuleSummary,
@@ -24,6 +25,7 @@ import { BROWSER_ERROR_CODES } from "./browser-errors";
 import { ReconnectScheduler } from "./reconnect";
 import { SocketClient } from "./socket";
 import {
+	PreviewStorageAdapter,
 	parseRuleRecords,
 	RULES_STORAGE_KEY,
 	RulesStorageAdapter,
@@ -93,6 +95,7 @@ function compareIds(a: StyleRule, b: StyleRule): number {
 export class SyncController {
 	readonly #chrome: ChromeLike;
 	readonly #storage: RulesStorageAdapter;
+	readonly #previews: PreviewStorageAdapter;
 	readonly #socket: SocketClient;
 	readonly #scheduler: ReconnectScheduler;
 	readonly #clock: Clock;
@@ -125,6 +128,7 @@ export class SyncController {
 			options.keepAliveIntervalMs ?? KEEPALIVE_INTERVAL_MS;
 		this.#browser = options.browser;
 		this.#storage = new RulesStorageAdapter(options.chrome);
+		this.#previews = new PreviewStorageAdapter(options.chrome);
 		this.#scheduler = new ReconnectScheduler({
 			clock: this.#clock,
 			connect: () => {
@@ -410,6 +414,9 @@ export class SyncController {
 			case "rule-update":
 				void this.#handleServerRules([message.rule]);
 				return;
+			case "preview-update":
+				void this.#handlePreviewUpdate(message.ruleId, message.entry);
+				return;
 			case "ping":
 				this.#send({
 					protocolVersion: PROTOCOL_VERSION,
@@ -588,6 +595,26 @@ export class SyncController {
 
 		for (const rule of localWinners) {
 			this.#upload(rule);
+		}
+	}
+
+	/**
+	 * Apply one leader preview set or clear to the ephemeral storage key.
+	 *
+	 * The write touches only `cssPreviews`; the rules replica, uploads, and
+	 * handshake state are untouched. A storage failure is recorded and the
+	 * socket stays usable for the next message.
+	 */
+	async #handlePreviewUpdate(
+		ruleId: string,
+		entry: CssPreviewEntry | null,
+	): Promise<void> {
+		try {
+			await this.#previews.write(ruleId, entry);
+		} catch (error) {
+			this.#errors.push(
+				`Failed to store CSS preview for ${ruleId}: ${String(error)}`,
+			);
 		}
 	}
 

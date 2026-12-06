@@ -31,7 +31,6 @@ import {
 	isAddressInUseError,
 	LoopbackBridge,
 } from "./bridge.js";
-import { LeaderExtensionSync } from "./extension-sync.js";
 import { FollowerConnection } from "./follower.js";
 import type { LeaderResources } from "./leader.js";
 import { openLeaderResources } from "./leader.js";
@@ -122,6 +121,7 @@ function createSwitchableApplication(
 			target.deleteRule(input),
 		revertRule: (input: RevertRuleInput): Promise<StyleRule> =>
 			target.revertRule(input),
+		previewRule: (input) => target.previewRule(input),
 		listTabs: (input: ListTabsParams): Promise<ListTabsResult> =>
 			target.listTabs(input),
 		inspectDom: (input: InspectDomParams): Promise<InspectDomResult> =>
@@ -156,6 +156,9 @@ const uninitializedApplication: RuleApplication = {
 		throw new Error("Rule server role is not initialized");
 	},
 	revertRule: async () => {
+		throw new Error("Rule server role is not initialized");
+	},
+	previewRule: async () => {
 		throw new Error("Rule server role is not initialized");
 	},
 	listTabs: async () => {
@@ -348,8 +351,7 @@ export class RuleServerRuntime {
 			},
 		});
 
-		const sync = new LeaderExtensionSync(resources.storage);
-		bridge.attach({ application: resources.application, sync });
+		bridge.attach({ application: resources.application, sync: resources.sync });
 
 		const connection = this.#connection;
 		this.#connection = undefined;

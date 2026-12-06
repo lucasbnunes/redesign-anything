@@ -8,6 +8,7 @@ import {
 	InspectDomParamsSchema,
 	ListTabsParamsSchema,
 } from "./browser.js";
+import { CssPreviewEntrySchema } from "./previews.js";
 import { StyleRuleSchema } from "./schemas.js";
 import type { RuleSummary } from "./sync.js";
 
@@ -114,6 +115,22 @@ export const RuleUpdateMessageSchema = z.object({
 });
 
 export type RuleUpdateMessage = z.infer<typeof RuleUpdateMessageSchema>;
+
+/**
+ * An ephemeral preview set or clear for one rule.
+ *
+ * The leader sends this to connected extensions; a null `entry` clears the
+ * preview. Preview content is never persisted by the leader and never enters
+ * handshake reconciliation.
+ */
+export const PreviewUpdateMessageSchema = z.object({
+	protocolVersion: ProtocolVersionSchema,
+	type: z.literal("preview-update"),
+	ruleId: z.string().min(1),
+	entry: CssPreviewEntrySchema.nullable(),
+});
+
+export type PreviewUpdateMessage = z.infer<typeof PreviewUpdateMessageSchema>;
 
 /**
  * An application-level keep-alive request.
@@ -278,11 +295,62 @@ export const WebSocketMessageSchema = z.discriminatedUnion("type", [
 	ExtensionHelloMessageSchema,
 	FollowerHelloMessageSchema,
 	...SHARED_MESSAGES,
+	PreviewUpdateMessageSchema,
 	BrowserRequestMessageSchema,
 	BrowserResponseMessageSchema,
 ]);
 
 export type WebSocketMessage = z.infer<typeof WebSocketMessageSchema>;
+
+/**
+ * The validated parameters accepted by `preview_rule`.
+ *
+ * Exactly one action is required: a CSS string previews that content, while
+ * `clear: true` removes the active preview.
+ */
+export const PreviewRuleParamsSchema = z
+	.object({
+		id: z.string().min(1),
+		css: z.string().optional(),
+		clear: z.boolean().optional(),
+	})
+	.strict()
+	.superRefine((value, ctx) => {
+		if (value.clear === false) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["clear"],
+				message: "clear must be true when supplied",
+			});
+			return;
+		}
+		const setsCss = value.css !== undefined;
+		const clears = value.clear === true;
+		if (setsCss === clears) {
+			ctx.addIssue({
+				code: "custom",
+				message: "Provide exactly one of css or clear",
+			});
+		}
+	});
+
+export type PreviewRuleParams = z.infer<typeof PreviewRuleParamsSchema>;
+
+/**
+ * The result of one accepted `preview_rule` call.
+ *
+ * `baseVersion` is the committed rule version the preview targets, so a stale
+ * preview is diagnosable. `cleared` distinguishes a removal from a set.
+ */
+export const PreviewRuleResultSchema = z
+	.object({
+		id: z.string().min(1),
+		baseVersion: z.number().int().positive(),
+		cleared: z.boolean(),
+	})
+	.strict();
+
+export type PreviewRuleResult = z.infer<typeof PreviewRuleResultSchema>;
 
 /**
  * Operations accepted by the loopback `/rpc` endpoint.
@@ -298,6 +366,7 @@ export const RULE_OPERATIONS = [
 	"toggle_rule",
 	"delete_rule",
 	"revert_rule",
+	"preview_rule",
 ] as const;
 
 export const RpcOperationSchema = z.enum([

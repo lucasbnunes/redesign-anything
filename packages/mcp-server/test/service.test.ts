@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { StyleRule } from "@redesign-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -624,6 +624,152 @@ describe("RuleService external edits", () => {
 			await fixture.service.applyExternalEdit(created.id, "body {}"),
 		).toBeUndefined();
 		expect(fixture.storage.getRule(created.id)?.version).toBe(2);
+	});
+});
+
+/** Assert that a synchronous call throws a service error with one code. */
+function expectErrorCode(action: () => unknown, code: string): void {
+	let thrown: unknown;
+	try {
+		action();
+	} catch (error) {
+		thrown = error;
+	}
+	expect(thrown).toMatchObject({ code });
+}
+
+describe("RuleService previews", () => {
+	it("resolves a set without changing the rule version, revisions, or files", async () => {
+		let now = 1_000;
+		const fixture = await createFixture({ now: () => now });
+		const created = await createRule(fixture);
+		const indexPath = join(fixture.dataDir, "rules.json");
+		const indexBefore = await readFile(indexPath, "utf8");
+
+		now = 2_000;
+		const resolution = fixture.service.previewRule({
+			id: created.id,
+			css: "body { color: blue; }",
+		});
+
+		expect(resolution).toEqual({
+			id: created.id,
+			baseVersion: 1,
+			entry: { css: "body { color: blue; }", baseVersion: 1 },
+		});
+		await expectNoChange(fixture, created);
+		expect(await readFile(indexPath, "utf8")).toBe(indexBefore);
+	});
+
+	it("normalizes CRLF line endings in supplied CSS", async () => {
+		const fixture = await createFixture();
+		const created = await createRule(fixture);
+
+		const resolution = fixture.service.previewRule({
+			id: created.id,
+			css: "body {\r\n\tcolor: red;\r\n}\r\n",
+		});
+
+		expect(resolution.entry?.css).toBe("body {\n\tcolor: red;\n}\n");
+	});
+
+	it("stamps the current committed version on every repeated set", async () => {
+		let now = 1_000;
+		const fixture = await createFixture({ now: () => now });
+		const created = await createRule(fixture);
+		const first = fixture.service.previewRule({
+			id: created.id,
+			css: "body { color: blue; }",
+		});
+
+		now = 2_000;
+		await fixture.service.patchRuleCss({
+			id: created.id,
+			patches: [{ search: "red", replacement: "green" }],
+		});
+		const second = fixture.service.previewRule({
+			id: created.id,
+			css: "body { color: purple; }",
+		});
+
+		expect(first.baseVersion).toBe(1);
+		expect(second.baseVersion).toBe(2);
+		expect(second.entry).toEqual({
+			css: "body { color: purple; }",
+			baseVersion: 2,
+		});
+		expect(fixture.storage.getRule(created.id)?.version).toBe(2);
+	});
+
+	it("clears idempotently without changing rule state", async () => {
+		const fixture = await createFixture();
+		const created = await createRule(fixture);
+
+		const first = fixture.service.previewRule({
+			id: created.id,
+			clear: true,
+		});
+		const second = fixture.service.previewRule({
+			id: created.id,
+			clear: true,
+		});
+
+		expect(first).toEqual({
+			id: created.id,
+			baseVersion: 1,
+			entry: null,
+		});
+		expect(second).toEqual(first);
+		await expectNoChange(fixture, created);
+	});
+
+	it("rejects unknown and tombstoned rules with their existing codes", async () => {
+		const fixture = await createFixture();
+		const created = await createRule(fixture);
+
+		expectErrorCode(
+			() => fixture.service.previewRule({ id: "missing", css: "body { }" }),
+			"rule_not_found",
+		);
+
+		const tombstone = await fixture.service.deleteRule({ id: created.id });
+		expectErrorCode(
+			() =>
+				fixture.service.previewRule({
+					id: created.id,
+					css: "body { color: blue; }",
+				}),
+			"rule_deleted",
+		);
+		expect(fixture.storage.getRule(created.id)).toEqual(tombstone);
+	});
+
+	it("rejects params that supply both actions or neither", async () => {
+		const fixture = await createFixture();
+		const created = await createRule(fixture);
+
+		expectErrorCode(
+			() =>
+				fixture.service.previewRule({
+					id: created.id,
+					css: "body { }",
+					clear: true,
+				}),
+			"invalid_params",
+		);
+		expectErrorCode(
+			() => fixture.service.previewRule({ id: created.id }),
+			"invalid_params",
+		);
+		expectErrorCode(
+			() =>
+				fixture.service.previewRule({
+					id: created.id,
+					css: "body { }",
+					clear: false,
+				}),
+			"invalid_params",
+		);
 	});
 });
 

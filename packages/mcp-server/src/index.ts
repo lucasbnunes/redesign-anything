@@ -305,7 +305,7 @@ export async function startCli(
  * CLI entry point.
  *
  * Starts the bridge and either leads with durable storage or forwards to the
- * current leader, then serves the seven rule tools on an MCP stdio transport
+ * current leader, then serves the eight rule tools on an MCP stdio transport
  * backed by the active-role application.
  */
 export async function main(

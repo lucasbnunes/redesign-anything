@@ -9,6 +9,7 @@ import {
 	GetComputedStylesParamsSchema,
 	InspectDomParamsSchema,
 	ListTabsParamsSchema,
+	PreviewRuleParamsSchema,
 } from "@redesign-anything/shared";
 import type { RuleApplication } from "./application.js";
 import {
@@ -30,7 +31,7 @@ export const MCP_SERVER_INFO: Implementation = {
 };
 
 /**
- * The seven rule management tools exposed over stdio.
+ * The eight rule management tools exposed over stdio.
  */
 export const RULE_TOOL_NAMES = [
 	"list_rules",
@@ -40,6 +41,7 @@ export const RULE_TOOL_NAMES = [
 	"toggle_rule",
 	"delete_rule",
 	"revert_rule",
+	"preview_rule",
 ] as const;
 
 /**
@@ -184,6 +186,22 @@ export function createRuleMcpServer(
 		async (input) => {
 			try {
 				return payloadResult({ rule: await application.revertRule(input) });
+			} catch (error) {
+				return errorResult(error);
+			}
+		},
+	);
+
+	server.registerTool(
+		"preview_rule",
+		{
+			description:
+				"Show candidate CSS for an existing rule on matching open pages without committing it. Set css to replace the ephemeral preview, or clear: true to restore the committed CSS. The rule's version, revisions, and timestamp do not change; commit through patch_rule_css or upsert_rule. Requires a connected extension.",
+			inputSchema: PreviewRuleParamsSchema,
+		},
+		async (input) => {
+			try {
+				return payloadResult({ ...(await application.previewRule(input)) });
 			} catch (error) {
 				return errorResult(error);
 			}

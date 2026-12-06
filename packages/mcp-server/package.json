@@ -7,9 +7,6 @@
 	"bin": {
 		"redesign-anything-mcp": "./dist/index.js"
 	},
-	"files": [
-		"dist"
-	],
 	"scripts": {
 		"build": "tsc -b && node scripts/build.mjs",
 		"check": "biome check --write .",
@@ -28,12 +25,5 @@
 		"@types/ws": "^8.18.2",
 		"esbuild": "^0.28.2",
 		"vitest": "^5.1.0"
-	},
-	"exports": {
-		".": {
-			"types": "./src/index.ts",
-			"default": "./src/index.ts"
-		}
-	},
-	"types": "./src/index.ts"
+	}
 }

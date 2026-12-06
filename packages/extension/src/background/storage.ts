@@ -1,15 +1,25 @@
 /**
  * `chrome.storage.local` adapter for the rule replica.
  *
- * Extension storage stays authoritative for the content script. The adapter
- * only reads and writes the `rules` key, so `pausedOrigins` and every other
- * key keep their current value.
+ * Extension storage stays authoritative for the content script. The adapters
+ * read and write only the `rules` and `cssPreviews` keys, so `pausedOrigins`
+ * and every other key keep their current value.
  */
-import { type StyleRule, StyleRuleSchema } from "@redesign-anything/shared";
+import {
+	type CssPreviewEntry,
+	CssPreviewEntrySchema,
+	type CssPreviewsRecord,
+	CssPreviewsRecordSchema,
+	type StyleRule,
+	StyleRuleSchema,
+} from "@redesign-anything/shared";
 import type { ChromeLike } from "./types";
 
 /** The extension-storage key that holds every stored rule. */
 export const RULES_STORAGE_KEY = "rules";
+
+/** The extension-storage key that holds ephemeral CSS previews. */
+export const CSS_PREVIEWS_STORAGE_KEY = "cssPreviews";
 
 /**
  * Parse stored records individually with the shared rule schema.
@@ -81,5 +91,69 @@ export class RulesStorageAdapter {
 			[RULES_STORAGE_KEY]: validated,
 		});
 		return validated;
+	}
+}
+
+/**
+ * Parse the stored preview record, treating any corrupt value as empty.
+ *
+ * One malformed entry must not block a valid preview for another rule, so the
+ * background handler replaces the record with a validated copy before writing.
+ */
+export function parseStoredPreviews(value: unknown): CssPreviewsRecord {
+	const parsed = CssPreviewsRecordSchema.safeParse(value);
+	return parsed.success ? parsed.data : {};
+}
+
+/**
+ * Write or remove one `cssPreviews` entry for the background sync controller.
+ *
+ * Every turn reads the current record and writes only that key, so unrelated
+ * previews and every other storage key keep their value. Turns are serialized
+ * so a clear that follows a set cannot be overwritten by the set's stale read.
+ */
+export class PreviewStorageAdapter {
+	readonly #chrome: ChromeLike;
+	#turn: Promise<void> = Promise.resolve();
+
+	constructor(chrome: ChromeLike) {
+		this.#chrome = chrome;
+	}
+
+	/**
+	 * Set or clear the preview for one rule.
+	 *
+	 * A null entry removes the rule's preview; clearing an absent preview is a
+	 * no-op that writes nothing. The entry is validated before any storage
+	 * read, so a malformed value never reaches storage.
+	 */
+	async write(ruleId: string, entry: CssPreviewEntry | null): Promise<void> {
+		const validated =
+			entry === null ? null : CssPreviewEntrySchema.parse(entry);
+
+		const turn = this.#turn.then(async () => {
+			const stored = await this.#chrome.storage.local.get([
+				CSS_PREVIEWS_STORAGE_KEY,
+			]);
+			const next: CssPreviewsRecord = {
+				...parseStoredPreviews(stored[CSS_PREVIEWS_STORAGE_KEY]),
+			};
+
+			if (validated === null) {
+				if (!(ruleId in next)) {
+					return;
+				}
+				delete next[ruleId];
+			} else {
+				next[ruleId] = validated;
+			}
+
+			await this.#chrome.storage.local.set({
+				[CSS_PREVIEWS_STORAGE_KEY]: next,
+			});
+		});
+		// A failed turn must not block the next one; the caller still sees it.
+		this.#turn = turn.catch(() => undefined);
+		return turn;
 	}
 }

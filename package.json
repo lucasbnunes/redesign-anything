@@ -1,7 +1,7 @@
 {
 	"name": "redesign-anything-extension",
 	"type": "module",
-	"version": "1.0.0",
+	"version": "0.1.0",
 	"private": true,
 	"description": "Redesign Anything monorepo: Chrome MV3 extension and MCP server.",
 	"workspaces": [
@@ -14,10 +14,6 @@
 		"check": "npm run check --workspaces --if-present",
 		"typecheck": "npm run typecheck --workspaces --if-present",
 		"test": "npm run test --workspaces --if-present"
-	},
-	"dependencies": {
-		"urlpattern-polyfill": "^10.1.0",
-		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.4",

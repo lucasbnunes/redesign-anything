@@ -1,0 +1,4 @@
+{
+	"id": "<RULE_ID>",
+	"css": "html body h1[data-probe] { color: #00aa00 !important; }"
+}

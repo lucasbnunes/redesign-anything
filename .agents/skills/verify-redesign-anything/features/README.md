@@ -49,7 +49,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 
 ## Features
 
-- [MCP rule management](./mcp-rule-management.md) — the seven rule tools, disk persistence, revisions, and validation errors.
+- [MCP rule management](./mcp-rule-management.md) — the eight rule tools, disk persistence, revisions, ephemeral previews, and validation errors.
 - [CSS rule injection](./css-rule-injection.md) — the extension applying matching rules to pages, cascade, zero-FOUC cache, and offline injection.
 - [Live sync and hot reload](./live-sync-hot-reload.md) — server-driven changes reaching open pages without reloads, plus external `.css` edits.
 - [Leader follower failover](./leader-follower-failover.md) — multi-process MCP sessions, forwarding, and leader takeover.

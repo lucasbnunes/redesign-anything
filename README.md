@@ -43,11 +43,11 @@ flowchart LR
 
 The repository is an npm-workspaces monorepo with three packages:
 
-| Package | Purpose |
-| --- | --- |
-| [`packages/shared`](./packages/shared) | Rule schema, URL pattern matching, cascade ordering, and WebSocket contracts shared by both sides. |
-| [`packages/extension`](./packages/extension) | Chrome MV3 extension: `document_start` CSS injector, background sync service worker, popup, and Side Panel rule manager. |
-| [`packages/mcp-server`](./packages/mcp-server) | MCP server (stdio) with rule storage, file watcher, and a loopback WebSocket bridge to the extension. |
+| Package                                        | Purpose                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| [`packages/shared`](./packages/shared)         | Rule schema, URL pattern matching, cascade ordering, and WebSocket contracts shared by both sides.                       |
+| [`packages/extension`](./packages/extension)   | Chrome MV3 extension: `document_start` CSS injector, background sync service worker, popup, and Side Panel rule manager. |
+| [`packages/mcp-server`](./packages/mcp-server) | MCP server (stdio) with rule storage, file watcher, and a loopback WebSocket bridge to the extension.                    |
 
 The flow end to end:
 
@@ -90,12 +90,14 @@ Add the server to your MCP client configuration. The exact location depends on t
 
 ```json
 {
-  "mcpServers": {
-    "redesign-anything": {
-      "command": "node",
-      "args": ["/absolute/path/to/redesign-anything/packages/mcp-server/dist/index.js"]
-    }
-  }
+	"mcpServers": {
+		"redesign-anything": {
+			"command": "node",
+			"args": [
+				"/absolute/path/to/redesign-anything/packages/mcp-server/dist/index.js"
+			]
+		}
+	}
 }
 ```
 
@@ -107,7 +109,7 @@ The server speaks MCP over stdio, so no port or URL configuration is needed for 
 ### Try it
 
 1. Open any web page. The extension injects CSS for matching rules; with none yet, nothing changes.
-2. Ask your agent something like: *"Make* `example.com` *more readable by using a monospace font and increasing the text size"*
+2. Ask your agent something like: _"Make_ `example.com` _more readable by using a monospace font and increasing the text size"_
 3. Watch the page restyle instantly. Open the popup to see the rule listed, or the Side Panel to edit the CSS by hand.
 4. Close Chrome, reopen it, and revisit the page — the redesign is still there.
 
@@ -115,34 +117,34 @@ The server speaks MCP over stdio, so no port or URL configuration is needed for 
 
 ### Rule tools
 
-| Tool | Description |
-| --- | --- |
-| `list_rules` | List all rules with match metadata. |
-| `get_rule` | Read one rule with its CSS and revisions. |
-| `upsert_rule` | Create or fully update a rule. |
-| `patch_rule_css` | Apply ordered, exact-match search-and-replace edits to a rule's CSS. |
-| `toggle_rule` | Enable or disable a rule without touching its CSS. |
-| `delete_rule` | Delete a rule (tombstoned so it cannot resurrect from a stale replica). |
-| `revert_rule` | Roll a rule back to a previous revision. |
-| `preview_rule` | Apply ephemeral CSS on a connected page without saving — perfect for iterating before committing. |
+| Tool             | Description                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `list_rules`     | List all rules with match metadata.                                                               |
+| `get_rule`       | Read one rule with its CSS and revisions.                                                         |
+| `upsert_rule`    | Create or fully update a rule.                                                                    |
+| `patch_rule_css` | Apply ordered, exact-match search-and-replace edits to a rule's CSS.                              |
+| `toggle_rule`    | Enable or disable a rule without touching its CSS.                                                |
+| `delete_rule`    | Delete a rule (tombstoned so it cannot resurrect from a stale replica).                           |
+| `revert_rule`    | Roll a rule back to a previous revision.                                                          |
+| `preview_rule`   | Apply ephemeral CSS on a connected page without saving — perfect for iterating before committing. |
 
 ### Browser tools
 
-| Tool | Description |
-| --- | --- |
-| `list_tabs` | List open browser tabs. |
-| `inspect_dom` | Read a pruned DOM outline of a tab (tags, ids, classes, ARIA roles, text). |
+| Tool                  | Description                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| `list_tabs`           | List open browser tabs.                                                              |
+| `inspect_dom`         | Read a pruned DOM outline of a tab (tags, ids, classes, ARIA roles, text).           |
 | `get_computed_styles` | Read computed styles for up to 10 elements matching a selector, with bounding rects. |
-| `capture_screenshot` | Capture the visible tab as a PNG, optionally with redesign CSS suppressed. |
+| `capture_screenshot`  | Capture the visible tab as a PNG, optionally with redesign CSS suppressed.           |
 
 Browser tools require the extension to be running and connected. The `tabId` argument is optional everywhere and defaults to the active tab.
 
 ## Configuration
 
-| Setting | Default | Override |
-| --- | --- | --- |
-| Data directory | `~/.redesign-anything/` | `REDESIGN_DATA_DIR` env var, or `--data-dir <path>` CLI flag (highest precedence) |
-| Bridge endpoint | `127.0.0.1:43120` | Fixed — loopback only, not configurable |
+| Setting         | Default                 | Override                                                                          |
+| --------------- | ----------------------- | --------------------------------------------------------------------------------- |
+| Data directory  | `~/.redesign-anything/` | `REDESIGN_DATA_DIR` env var, or `--data-dir <path>` CLI flag (highest precedence) |
+| Bridge endpoint | `127.0.0.1:43120`       | Fixed — loopback only, not configurable                                           |
 
 Inside the data directory you will find:
 
@@ -187,4 +189,3 @@ Check the Side Panel: the rule must be enabled, its URL pattern must match the p
 **Edits made in the Side Panel do not reach the server**
 
 Revert and Undo require a leader connection. Other edits are stored locally and upload automatically once the extension reconnects; if they conflict with newer server changes, the most recent `updatedAt` wins.
-

@@ -54,6 +54,17 @@ ${THEME_TOKENS}
 		0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
+/* The host reset writes all: initial inline, so the settle transition needs
+   !important to win, and the drag state turns it off so the control never
+   lags behind the pointer. */
+:host {
+	transition: left 160ms var(--floating-toggle-ease), top 160ms var(--floating-toggle-ease) !important;
+}
+
+:host([data-dragging="true"]) {
+	transition: none !important;
+}
+
 *,
 *::before,
 *::after {
@@ -100,6 +111,36 @@ ${THEME_TOKENS}
 
 .surface[data-dragging="true"] {
 	cursor: grabbing;
+	opacity: 0.6;
+}
+
+.ghost {
+	position: fixed;
+	pointer-events: none;
+	border: 1.5px solid
+		color-mix(
+			in oklab,
+			var(--floating-toggle-accent) 72%,
+			var(--floating-toggle-line)
+		);
+	border-radius: var(--floating-toggle-radius);
+	background: color-mix(
+		in oklab,
+		var(--floating-toggle-accent) 10%,
+		var(--floating-toggle-surface)
+	);
+	opacity: 0;
+	animation: floating-toggle-ghost-in 100ms var(--floating-toggle-ease)
+		forwards;
+}
+
+@keyframes floating-toggle-ghost-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
 }
 
 .surface--collapsed {

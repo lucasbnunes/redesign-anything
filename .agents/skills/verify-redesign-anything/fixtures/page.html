@@ -286,6 +286,9 @@
 
 			const recordWidgetState = (event) => {
 				const host = document.querySelector("[data-redesign-anything-floating-toggle]");
+				const ghost = host && host.shadowRoot
+					? host.shadowRoot.querySelector(".ghost")
+					: null;
 				widgetLog.push({
 					event,
 					at: Math.round(performance.now()),
@@ -293,6 +296,8 @@
 					captureHidden: host ? host.getAttribute("data-capture-hidden") : null,
 					inlineVisibility: host ? host.style.getPropertyValue("visibility") : null,
 					computedVisibility: host ? getComputedStyle(host).visibility : null,
+					snapCorner: host ? host.getAttribute("data-snap-corner") : null,
+					ghost: ghost !== null,
 					controls: host && host.shadowRoot
 						? [...host.shadowRoot.querySelectorAll("button")].map((button) =>
 								(button.getAttribute("aria-label") || button.textContent || "").trim(),
@@ -329,7 +334,7 @@
 				subtree: true,
 				childList: true,
 				attributes: true,
-				attributeFilter: ["data-capture-hidden", "data-corner", "data-collapsed"],
+				attributeFilter: ["data-capture-hidden", "data-corner", "data-collapsed", "data-snap-corner"],
 			});
 
 			window.__verifyFloatingToggleProbe = () => {
@@ -371,6 +376,9 @@
 				const computed = getComputedStyle(host);
 				const surface = root ? root.querySelector(".surface") : null;
 				const surfaceRect = surface ? surface.getBoundingClientRect() : null;
+				const ghost = root ? root.querySelector(".ghost") : null;
+				const ghostRect = ghost ? ghost.getBoundingClientRect() : null;
+				const ghostComputed = ghost ? getComputedStyle(ghost) : null;
 				const point = surfaceRect
 					? {
 							x: surfaceRect.left + surfaceRect.width / 2,
@@ -405,6 +413,7 @@
 							corner: host.getAttribute("data-corner"),
 							collapsed: host.getAttribute("data-collapsed"),
 							dragging: host.getAttribute("data-dragging"),
+							snapCorner: host.getAttribute("data-snap-corner"),
 							captureHidden: host.getAttribute("data-capture-hidden"),
 						},
 					},
@@ -419,6 +428,28 @@
 								paused: surface.getAttribute("data-paused"),
 								pending: surface.getAttribute("data-pending"),
 								dragging: surface.getAttribute("data-dragging"),
+							}
+						: null,
+					ghost: ghostRect
+						? {
+								rect: {
+									x: ghostRect.x,
+									y: ghostRect.y,
+									width: ghostRect.width,
+									height: ghostRect.height,
+								},
+								ariaHidden: ghost.getAttribute("aria-hidden"),
+								inline: {
+									left: ghost.style.getPropertyValue("left"),
+									top: ghost.style.getPropertyValue("top"),
+									width: ghost.style.getPropertyValue("width"),
+									height: ghost.style.getPropertyValue("height"),
+								},
+								computed: {
+									position: ghostComputed.position,
+									pointerEvents: ghostComputed.pointerEvents,
+									opacity: ghostComputed.opacity,
+								},
 							}
 						: null,
 					controls,

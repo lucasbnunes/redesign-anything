@@ -587,10 +587,78 @@ describe("capture preparation", () => {
 		expect(response.ok).toBe(false);
 		if (!response.ok) {
 			expect(response.error.code).toBe("CAPTURE_TIMEOUT");
+			expect(response.error.message).toContain("frames completed");
+			expect(response.error.message).toContain("Page visibility:");
+			expect(response.error.message).toContain(
+				"The temporary capture state was restored and a retry is safe",
+			);
 		}
 		expect(style?.disabled).toBe(false);
 		expect(injector.captureSuppressed).toBe(false);
 		expect(visibility).toEqual([false, true]);
+
+		harness.dispose();
+	});
+
+	it("reports the frame count and visibility facts observed at the deadline", async () => {
+		const harness = startHarness({
+			injector: seededInjector(),
+			document: {
+				visibilityState: "hidden",
+				hasFocus: () => false,
+			} as unknown as Document,
+			captureTimeoutMs: 500,
+		});
+
+		const pending = harness.runtime.send(
+			request("capture_prepare", { disableRedesign: true }, "prep-1"),
+		);
+		await settle();
+		// One frame completed, then the barrier stalls.
+		expect(harness.frames.flush()).toBe(true);
+		await settle();
+		harness.timers.advance(500);
+		const response = await pending;
+
+		expect(response.ok).toBe(false);
+		if (!response.ok) {
+			const message = response.error.message;
+			expect(response.error.code).toBe("CAPTURE_TIMEOUT");
+			expect(message).toContain("1 of 2 frames completed");
+			expect(message).toContain("Page visibility: hidden");
+			expect(message).toContain("page focused: no");
+			expect(message).toContain("a retry is safe");
+			expect(message.length).toBeLessThanOrEqual(500);
+		}
+
+		harness.dispose();
+	});
+
+	it("reports no completed frames and a focused visible page at the deadline", async () => {
+		const harness = startHarness({
+			injector: seededInjector(),
+			document: {
+				visibilityState: "visible",
+				hasFocus: () => true,
+			} as unknown as Document,
+			captureTimeoutMs: 500,
+		});
+
+		const pending = harness.runtime.send(
+			request("capture_prepare", { disableRedesign: true }, "prep-1"),
+		);
+		await settle();
+		harness.timers.advance(500);
+		const response = await pending;
+
+		expect(response.ok).toBe(false);
+		if (!response.ok) {
+			const message = response.error.message;
+			expect(message).toContain("0 of 2 frames completed");
+			expect(message).toContain("Page visibility: visible");
+			expect(message).toContain("page focused: yes");
+			expect(message.length).toBeLessThanOrEqual(500);
+		}
 
 		harness.dispose();
 	});

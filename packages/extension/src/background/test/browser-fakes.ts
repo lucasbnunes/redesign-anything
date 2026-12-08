@@ -8,10 +8,12 @@
 import { CONTENT_RESPONSE_TYPE } from "../../content/messages";
 import type {
 	BrowserTabsApiLike,
+	BrowserWindowsApiLike,
 	ChromeTabLike,
 	Clock,
 	TabsQueryInfoLike,
 	TabUpdatePropertiesLike,
+	WindowStateLike,
 } from "../types";
 
 /**
@@ -112,6 +114,18 @@ export interface FakeTab {
 	url: string;
 	title: string;
 	active: boolean;
+	/** `false` models a tab Chrome cannot see; omitted means visible. */
+	visible?: boolean;
+}
+
+/**
+ * The tab shape Chrome reports.
+ *
+ * A fake tab is visible unless it opts out, so tests only set the hidden case
+ * they care about.
+ */
+function reportTab(tab: FakeTab): ChromeTabLike {
+	return { ...tab, visible: tab.visible !== false };
 }
 
 /** One recorded capture attempt. */
@@ -130,6 +144,8 @@ export class FakeBrowserTabs implements BrowserTabsApiLike {
 	tabs: FakeTab[];
 	lastFocusedWindowId: number;
 	readonly windowTypes = new Map<number, TabsQueryInfoLike["windowType"]>();
+	/** Window state per id; omitted windows report `normal`. */
+	readonly windowStates = new Map<number, WindowStateLike>();
 
 	readonly queries: TabsQueryInfoLike[] = [];
 	readonly updates: Array<{
@@ -148,6 +164,17 @@ export class FakeBrowserTabs implements BrowserTabsApiLike {
 	messageHandler:
 		| ((tabId: number, message: unknown) => Promise<unknown>)
 		| null = null;
+
+	/** The `chrome.windows` surface the capture gate reads. */
+	readonly windows: BrowserWindowsApiLike = {
+		get: async (windowId) => {
+			const state = this.windowStates.get(windowId);
+			if (state === undefined && !this.windowTypes.has(windowId)) {
+				throw new Error(`No window with id: ${windowId}`);
+			}
+			return { id: windowId, state: state ?? "normal" };
+		},
+	};
 
 	readonly #now: () => number;
 
@@ -189,7 +216,7 @@ export class FakeBrowserTabs implements BrowserTabsApiLike {
 				}
 				return true;
 			})
-			.map((tab) => ({ ...tab }));
+			.map((tab) => reportTab(tab));
 	}
 
 	async get(tabId: number): Promise<ChromeTabLike> {
@@ -197,7 +224,7 @@ export class FakeBrowserTabs implements BrowserTabsApiLike {
 		if (tab === undefined) {
 			throw new Error(`No tab with id: ${tabId}`);
 		}
-		return { ...tab };
+		return reportTab(tab);
 	}
 
 	async update(
@@ -216,7 +243,7 @@ export class FakeBrowserTabs implements BrowserTabsApiLike {
 				}
 			}
 		}
-		return { ...tab };
+		return reportTab(tab);
 	}
 
 	async sendMessage(tabId: number, message: unknown): Promise<unknown> {

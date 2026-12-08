@@ -29,6 +29,8 @@ export const BROWSER_ERROR_CODES = {
 	captureFailed: "capture_failed",
 	/** The paint barrier or capture preparation did not complete in time. */
 	captureTimeout: "capture_timeout",
+	/** The resolved target tab is hidden or its window is minimized. */
+	captureTargetHidden: "capture_target_hidden",
 	/** The selector is not valid CSS. */
 	invalidSelector: "invalid_selector",
 	/** Another capture already owns this page. */

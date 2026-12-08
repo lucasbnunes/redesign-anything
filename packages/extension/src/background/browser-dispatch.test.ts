@@ -93,6 +93,7 @@ function createHarness(options: HarnessOptions = {}) {
 	const screenshots = new ScreenshotService({
 		resolver,
 		tabs,
+		windows: tabs.windows,
 		content,
 		clock,
 		now: clock.now,
@@ -189,6 +190,27 @@ describe("browser request dispatch", () => {
 			},
 		});
 		expect(tabs.captures).toHaveLength(1);
+	});
+
+	it("returns capture_target_hidden with the full message to the dispatch caller", async () => {
+		const { dispatcher, tabs } = createHarness();
+		tabs.windowStates.set(1, "minimized");
+
+		const response = await dispatcher.handle(
+			browserRequest("capture_screenshot", { tabId: 2 }),
+		);
+
+		expect(response).toMatchObject({
+			ok: false,
+			requestId: "request-1",
+			error: { code: "capture_target_hidden" },
+		});
+		const message = (response as { error: { message: string } }).error.message;
+		expect(message).toContain("minimized");
+		expect(message).toContain("Show the window");
+		expect(message).toContain("No page or tab state was changed");
+		expect(tabs.updates).toEqual([]);
+		expect(tabs.captures).toEqual([]);
 	});
 
 	it("rejects an unknown operation with a structured error", async () => {

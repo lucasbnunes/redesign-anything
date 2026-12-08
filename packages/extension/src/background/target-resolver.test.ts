@@ -52,6 +52,7 @@ describe("BrowserTargetResolver", () => {
 			url: "https://example.test/page",
 			title: "Second",
 			active: false,
+			visible: true,
 		});
 		expect(tabs.queries).toEqual([]);
 	});

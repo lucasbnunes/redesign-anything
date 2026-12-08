@@ -16,7 +16,12 @@ import {
 import { BROWSER_ERROR_CODES, BrowserOperationError } from "./browser-errors";
 import type { ContentClient } from "./content-client";
 import type { BrowserTargetResolver } from "./target-resolver";
-import type { BrowserTabsApiLike, Clock, ResolvedBrowserTarget } from "./types";
+import type {
+	BrowserTabsApiLike,
+	BrowserWindowsApiLike,
+	Clock,
+	ResolvedBrowserTarget,
+} from "./types";
 
 /** The minimum spacing between actual visible-tab capture starts. */
 export const CAPTURE_MIN_INTERVAL_MS = 550;
@@ -33,6 +38,8 @@ const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
 export interface ScreenshotServiceOptions {
 	resolver: BrowserTargetResolver;
 	tabs: BrowserTabsApiLike;
+	/** `chrome.windows`; the capture gate reads the owning window's state. */
+	windows: BrowserWindowsApiLike;
 	content: ContentClient;
 	clock: Clock;
 	/** Monotonic milliseconds; tests inject a fake clock. */
@@ -84,6 +91,7 @@ export function decodePngDataUrl(raw: unknown): {
 export class ScreenshotService {
 	readonly #resolver: BrowserTargetResolver;
 	readonly #tabs: BrowserTabsApiLike;
+	readonly #windows: BrowserWindowsApiLike;
 	readonly #content: ContentClient;
 	readonly #clock: Clock;
 	readonly #now: () => number;
@@ -99,6 +107,7 @@ export class ScreenshotService {
 	constructor(options: ScreenshotServiceOptions) {
 		this.#resolver = options.resolver;
 		this.#tabs = options.tabs;
+		this.#windows = options.windows;
 		this.#content = options.content;
 		this.#clock = options.clock;
 		this.#now = options.now;
@@ -126,6 +135,7 @@ export class ScreenshotService {
 		params: CaptureScreenshotParams,
 	): Promise<CaptureScreenshotResult> {
 		const target = await this.#resolver.resolve(params.tabId);
+		await this.#assertTargetVisible(target);
 		const previousActiveTabId = await this.#activeTabId(target.windowId);
 		const shouldActivate = previousActiveTabId !== target.tabId;
 
@@ -171,6 +181,39 @@ export class ScreenshotService {
 			if (activated && previousActiveTabId !== null) {
 				await this.#restoreActivation(previousActiveTabId);
 			}
+		}
+	}
+
+	/**
+	 * Reject a target Chrome reports as hidden.
+	 *
+	 * This is a one-way gate: only a positive hidden signal rejects. An
+	 * unknown or unreadable window state never blocks the capture, because the
+	 * paint barrier remains the backstop and cannot make things worse.
+	 *
+	 * It runs before any tab activation, quota reservation, content request,
+	 * or stored state change, so a rejection leaves the browser untouched.
+	 */
+	async #assertTargetVisible(target: ResolvedBrowserTarget): Promise<void> {
+		if (target.visible === false) {
+			throw new BrowserOperationError(
+				BROWSER_ERROR_CODES.captureTargetHidden,
+				`Tab ${target.tabId} is not visible in its window, so the capture cannot see the page. Show the window that contains this tab, then retry. No page or tab state was changed.`,
+			);
+		}
+
+		let state: Awaited<ReturnType<BrowserWindowsApiLike["get"]>>["state"];
+		try {
+			state = (await this.#windows.get(target.windowId)).state;
+		} catch {
+			// Chrome could not report the window: not a positive hidden signal.
+			return;
+		}
+		if (state === "minimized") {
+			throw new BrowserOperationError(
+				BROWSER_ERROR_CODES.captureTargetHidden,
+				`The window for tab ${target.tabId} is minimized, so the capture cannot see the page. Show the window, then retry. No page or tab state was changed.`,
+			);
 		}
 	}
 

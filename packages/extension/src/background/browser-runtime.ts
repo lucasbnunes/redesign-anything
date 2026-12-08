@@ -13,13 +13,19 @@ import { ContentClient } from "./content-client";
 import { ScreenshotService } from "./screenshot-service";
 import { RulesStorageAdapter } from "./storage";
 import { BrowserTargetResolver } from "./target-resolver";
-import type { BrowserTabsApiLike, ChromeLike, Clock } from "./types";
+import type {
+	BrowserTabsApiLike,
+	BrowserWindowsApiLike,
+	ChromeLike,
+	Clock,
+} from "./types";
 import { systemClock } from "./types";
 
 /** The Chrome surface browser operations need in addition to synchronization. */
 export type BrowserChromeLike = {
 	storage: ChromeLike["storage"];
 	tabs: BrowserTabsApiLike;
+	windows: BrowserWindowsApiLike;
 };
 
 /** Injectable browser-stack overrides. */
@@ -55,6 +61,7 @@ export function createBrowserRuntime(
 	const screenshots = new ScreenshotService({
 		resolver,
 		tabs,
+		windows: chrome.windows,
 		content,
 		clock,
 		now,

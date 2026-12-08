@@ -144,12 +144,16 @@ export class BrowserTargetResolver {
 			);
 		}
 
-		return {
+		const target: ResolvedBrowserTarget = {
 			tabId,
 			windowId: tab.windowId,
 			url,
 			title: metadata(tab.title),
 			active: tab.active === true,
 		};
+		if (tab.visible !== undefined) {
+			target.visible = tab.visible;
+		}
+		return target;
 	}
 }

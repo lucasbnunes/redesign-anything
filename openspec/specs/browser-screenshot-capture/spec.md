@@ -39,6 +39,25 @@ The extension SHALL serialize capture operations so visible-tab capture calls st
 - **WHEN** a queued request fails during validation or tab preparation
 - **THEN** later requests remain serialized and quota spacing is based on actual visible-tab capture attempts
 
+### Requirement: Hidden targets fail before any state change
+When the resolved target tab is not visible in its window, or its window is minimized, the tool SHALL reject the capture before any preparation with the structured error `capture_target_hidden`. The message SHALL name the hidden-target cause and the user action that fixes it, and the rejection SHALL change no tab activation, page control, or stored redesign state.
+
+#### Scenario: Target window is minimized
+- **WHEN** the resolved target tab belongs to a minimized window
+- **THEN** the call fails with `capture_target_hidden` and a message that names the hidden window and asks the user to show it before retrying
+
+#### Scenario: Target tab is not visible
+- **WHEN** the resolved target tab is not visible in its window, for example because another window fully covers it
+- **THEN** the call fails with `capture_target_hidden` before the extension activates the tab or prepares the page
+
+#### Scenario: Fail-fast rejection touches no state
+- **WHEN** a capture is rejected because the target is hidden
+- **THEN** the extension activates no tab, hides no widget, suppresses no redesign presentation, and starts no visible-tab capture attempt
+
+#### Scenario: Visible target is unaffected
+- **WHEN** the resolved target tab is visible in a non-minimized window, even when its window is not focused
+- **THEN** the capture proceeds through the existing activation and preparation behavior
+
 ### Requirement: Background targets are activated temporarily
 Before capturing a background target, the extension SHALL record the previously active tab, activate the target, and allow at least 50 ms for the switch to settle; after capture it SHALL restore the previous active tab when it still exists.
 
@@ -66,7 +85,7 @@ Before capture, the extension SHALL hide the floating widget through its capture
 - **THEN** capture proceeds and the remaining preparation and restoration behavior still applies
 
 ### Requirement: Capture waits for the compositor
-After tab activation and temporary page controls are applied, the target content script SHALL complete two sequential `requestAnimationFrame` callbacks before the extension asks Chrome to capture the visible tab.
+After tab activation and temporary page controls are applied, the target content script SHALL complete two sequential `requestAnimationFrame` callbacks before the extension asks Chrome to capture the visible tab. When the barrier does not complete within its bounded wait, the tool SHALL return a failure whose message states the frames completed, the page visibility and focus state at the deadline, and that the temporary capture state was restored and a retry is safe.
 
 #### Scenario: Page changes need a paint
 - **WHEN** widget hiding or redesign suppression changes rendered page state
@@ -75,6 +94,10 @@ After tab activation and temporary page controls are applied, the target content
 #### Scenario: Paint barrier cannot complete
 - **WHEN** the content script cannot execute or the paint barrier does not complete within its bounded wait
 - **THEN** the tool returns an error instead of claiming a successful fresh capture
+
+#### Scenario: Barrier timeout reports observed facts
+- **WHEN** the paint barrier does not complete within its bounded wait while the target tab remains visible
+- **THEN** the failure message states how many frames completed, the page visibility and focus state at the deadline, and that the temporary capture state was restored and a retry is safe
 
 ### Requirement: Every capture attempt restores temporary state
 The extension SHALL restore widget visibility, injected redesign presentation, and applicable prior tab activation after success or failure and SHALL leave no persistent capture override.

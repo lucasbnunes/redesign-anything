@@ -223,7 +223,7 @@ function withDeadline<T>(
 	timeoutMs: number,
 	timers: ContentTimers,
 	code: InspectorErrorCode,
-	message: string,
+	message: string | (() => string),
 ): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
 		let settled = false;
@@ -232,7 +232,14 @@ function withDeadline<T>(
 				return;
 			}
 			settled = true;
-			reject(new InspectorError(code, message));
+			// A provider runs at the deadline so a failure message can report
+			// facts only observable then, such as visibility and focus.
+			reject(
+				new InspectorError(
+					code,
+					typeof message === "function" ? message() : message,
+				),
+			);
 		}, timeoutMs);
 
 		promise.then(
@@ -286,6 +293,26 @@ function defaultFrameScheduler(callback: (time: number) => void): number {
 		);
 	}
 	return scheduler.call(globalThis, callback);
+}
+
+/**
+ * Describe a paint-barrier timeout with the facts observable at the deadline.
+ *
+ * The agent uses the frame count and visibility/focus state to decide whether
+ * a retry is worth it, and the restoration guarantee tells it that retrying
+ * cannot inherit temporary capture state.
+ */
+function captureTimeoutMessage(
+	framesCompleted: number,
+	document: Document,
+): string {
+	const visibility =
+		typeof document.visibilityState === "string"
+			? document.visibilityState
+			: "unknown";
+	const focused =
+		typeof document.hasFocus === "function" ? document.hasFocus() : false;
+	return `The page did not finish two animation frames in time; ${framesCompleted} of 2 frames completed. Page visibility: ${visibility}; page focused: ${focused ? "yes" : "no"}. The temporary capture state was restored and a retry is safe.`;
 }
 
 function isInspectable(document: Document): boolean {
@@ -353,16 +380,19 @@ export function startContentMessageListener(
 
 		options.widgetHooks.setVisible(false);
 
+		let framesCompleted = 0;
 		try {
 			await withDeadline(
 				(async () => {
 					await nextFrame(scheduler);
+					framesCompleted = 1;
 					await nextFrame(scheduler);
+					framesCompleted = 2;
 				})(),
 				captureTimeoutMs,
 				timers,
 				INSPECTOR_ERROR_CODES.captureTimeout,
-				"The page did not finish two animation frames in time",
+				() => captureTimeoutMessage(framesCompleted, document),
 			);
 		} catch (error) {
 			releaseCapture(capture);

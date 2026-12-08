@@ -81,6 +81,7 @@ function createHarness(options: HarnessOptions = {}) {
 	const service = new ScreenshotService({
 		resolver,
 		tabs,
+		windows: tabs.windows,
 		content,
 		clock,
 		now: clock.now,
@@ -163,6 +164,72 @@ describe("ScreenshotService", () => {
 		expect(tabs.updates).toEqual([]);
 		expect(tabs.captures).toHaveLength(1);
 		expect(tabs.captures[0]?.startedAt).toBe(0);
+	});
+
+	it("rejects a minimized target window before touching any state", async () => {
+		const { clock, service, tabs, requests } = createHarness();
+		tabs.windowStates.set(1, "minimized");
+
+		const pending = service.capture({ tabId: 2, disableRedesign: false });
+		const error = await pending.then(
+			() => {
+				throw new Error("Expected the capture to be rejected");
+			},
+			(failure: unknown) => failure,
+		);
+
+		expect(error).toMatchObject({ code: "capture_target_hidden" });
+		const message = (error as { message: string }).message;
+		expect(message).toContain("minimized");
+		expect(message).toContain("Show the window");
+		expect(message).toContain("No page or tab state was changed");
+
+		expect(tabs.updates).toEqual([]);
+		expect(tabs.captures).toEqual([]);
+		expect(requests).toEqual([]);
+		expect(clock.pending).toBe(0);
+	});
+
+	it("rejects a tab Chrome reports as not visible", async () => {
+		const { service, tabs, requests } = createHarness();
+		const target = tabs.tabs.find((tab) => tab.id === 2);
+		expect(target).toBeDefined();
+		if (target !== undefined) {
+			target.visible = false;
+		}
+
+		const error = await service
+			.capture({ tabId: 2, disableRedesign: false })
+			.then(
+				() => {
+					throw new Error("Expected the capture to be rejected");
+				},
+				(failure: unknown) => failure,
+			);
+
+		expect(error).toMatchObject({ code: "capture_target_hidden" });
+		expect((error as { message: string }).message).toContain("not visible");
+		expect(tabs.updates).toEqual([]);
+		expect(tabs.captures).toEqual([]);
+		expect(requests).toEqual([]);
+	});
+
+	it("captures a visible but unfocused target through the existing path", async () => {
+		const { clock, service, tabs } = createHarness();
+		tabs.windowStates.set(1, "normal");
+
+		const pending = service.capture({ tabId: 2, disableRedesign: false });
+		await flushMicrotasks();
+		await clock.advance(CAPTURE_SETTLE_MS);
+		await flushMicrotasks();
+		const result = await pending;
+
+		expect(result.operation).toBe("capture_screenshot");
+		expect(tabs.updates).toEqual([
+			{ tabId: 2, properties: { active: true } },
+			{ tabId: 1, properties: { active: true } },
+		]);
+		expect(tabs.captures).toHaveLength(1);
 	});
 
 	it("does not consume a quota slot when preparation fails", async () => {

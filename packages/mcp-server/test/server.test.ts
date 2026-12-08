@@ -855,6 +855,29 @@ describe("MCP browser tool results", () => {
 		}
 	});
 
+	it("forwards capture_target_hidden with its code and message unchanged", async () => {
+		const message =
+			"Tab 7 is not visible, so the capture cannot see the page. Show the window that contains this tab, then retry. No page or tab state was changed.";
+		const { client } = await connectBrowser({
+			overrides: {
+				captureScreenshot: async () => {
+					throw new BrowserServiceError("capture_target_hidden", message);
+				},
+			},
+		});
+
+		const result = (await client.callTool({
+			name: "capture_screenshot",
+			arguments: { tabId: 7 },
+		})) as CallToolResult;
+
+		expect(result.isError).toBe(true);
+		const text = result.content[0];
+		if (text?.type === "text") {
+			expect(text.text).toBe(`capture_target_hidden: ${message}`);
+		}
+	});
+
 	it("rejects invalid browser arguments before reaching the extension", async () => {
 		const { client, calls } = await connectBrowser();
 

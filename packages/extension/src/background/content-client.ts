@@ -25,6 +25,7 @@ const CONTENT_ERROR_CODE_MAP: Readonly<Record<string, string>> = {
 	RESTRICTED_PAGE: "target_restricted",
 	REQUEST_TIMEOUT: "request_timeout",
 	CAPTURE_TIMEOUT: "capture_timeout",
+	CAPTURE_TARGET_HIDDEN: "capture_target_hidden",
 	CAPTURE_IN_PROGRESS: "capture_in_progress",
 	INVALID_MESSAGE: "invalid_response",
 	UNSUPPORTED_OPERATION: "unsupported_operation",

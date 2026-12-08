@@ -83,7 +83,7 @@ async function startBackground(
 	tabs.messageHandler = channel.handler;
 	const harness = createSocketHarness();
 	const browser = createBrowserRuntime(
-		{ storage: chrome.storage, tabs },
+		{ storage: chrome.storage, tabs, windows: tabs.windows },
 		{ clock, now: clock.now },
 	);
 	const controller = createSyncController({
@@ -281,7 +281,7 @@ describe("capture failure restoration with the real content controller", () => {
 		};
 
 		const browser = createBrowserRuntime(
-			{ storage: chrome.storage, tabs },
+			{ storage: chrome.storage, tabs, windows: tabs.windows },
 			{ clock, now: clock.now },
 		);
 		const pending = browser.handle(

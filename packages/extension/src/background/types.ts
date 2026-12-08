@@ -76,6 +76,37 @@ export interface ChromeTabLike {
 	url?: string;
 	title?: string;
 	active?: boolean;
+	/**
+	 * Whether the tab is visible in its window.
+	 *
+	 * `false` is the positive hidden signal the capture gate rejects on;
+	 * `undefined` is unknown and never blocks a capture.
+	 */
+	visible?: boolean;
+}
+
+/** The window states Chrome reports through `chrome.windows`. */
+export type WindowStateLike =
+	| "normal"
+	| "minimized"
+	| "maximized"
+	| "fullscreen"
+	| "locked-fullscreen";
+
+/** One window as Chrome reports it. */
+export interface ChromeWindowLike {
+	id?: number;
+	state?: WindowStateLike;
+}
+
+/**
+ * The `chrome.windows` surface the capture gate needs.
+ *
+ * It has its own namespace because Chrome keeps tab and window lookups
+ * apart, so `get` here is the window lookup, not `chrome.tabs.get`.
+ */
+export interface BrowserWindowsApiLike {
+	get(windowId: number): Promise<ChromeWindowLike>;
 }
 
 /**
@@ -123,6 +154,8 @@ export interface ResolvedBrowserTarget {
 	url: string;
 	title: string;
 	active: boolean;
+	/** Whether the tab is visible; `undefined` means Chrome did not report it. */
+	visible?: boolean;
 }
 
 /** The `chrome.webNavigation` surface used for wake triggers. */

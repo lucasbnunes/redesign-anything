@@ -448,6 +448,98 @@ describe("floating toggle dragging", () => {
 	});
 });
 
+describe("floating toggle snap preview", () => {
+	it("marks the target corner and moves it when the drag crosses a midline", async () => {
+		const { shadow, handle } = await mount();
+
+		expect(handle.host.hasAttribute("data-snap-corner")).toBe(false);
+
+		await pointer(shadow, "pointerdown", 984, 784);
+		await pointer(shadow, "pointermove", 20, 20);
+		expect(handle.host.getAttribute("data-snap-corner")).toBe("top-left");
+
+		await pointer(shadow, "pointermove", 980, 780);
+		expect(handle.host.getAttribute("data-snap-corner")).toBe("bottom-right");
+
+		await pointer(shadow, "pointerup", 980, 780);
+		expect(handle.host.hasAttribute("data-snap-corner")).toBe(false);
+	});
+
+	it("shows a non-interactive ghost at the landing corner while dragging", async () => {
+		const { shadow, handle } = await mount();
+
+		expect(shadow.querySelector(".ghost")).toBeNull();
+
+		await pointer(shadow, "pointerdown", 984, 784);
+		await pointer(shadow, "pointermove", 20, 20);
+
+		// The pointer still moves the host instantly during the drag.
+		expect(hostStyle(handle, "left")).toBe("20px");
+		expect(hostStyle(handle, "top")).toBe("20px");
+
+		const ghost = shadow.querySelector<HTMLElement>(".ghost");
+		expect(ghost).not.toBeNull();
+		expect(surface(shadow).getAttribute("data-dragging")).toBe("true");
+		expect(ghost?.getAttribute("aria-hidden")).toBe("true");
+		expect(ghost?.style.getPropertyValue("left")).toBe("16px");
+		expect(ghost?.style.getPropertyValue("top")).toBe("16px");
+
+		await pointer(shadow, "pointermove", 980, 780);
+		expect(ghost?.style.getPropertyValue("left")).toBe("984px");
+		expect(ghost?.style.getPropertyValue("top")).toBe("784px");
+
+		await pointer(shadow, "pointerup", 980, 780);
+		expect(shadow.querySelector(".ghost")).toBeNull();
+		expect(surface(shadow).getAttribute("data-dragging")).toBe("false");
+		expect(handle.host.hasAttribute("data-snap-corner")).toBe(false);
+	});
+
+	it("shows no ghost for a press below the drag threshold", async () => {
+		const { shadow } = await mount();
+
+		await pointer(shadow, "pointerdown", 400, 400);
+		await pointer(
+			shadow,
+			"pointermove",
+			400 + DRAG_ACTIVATION_THRESHOLD_PX - 1,
+			400,
+		);
+		expect(shadow.querySelector(".ghost")).toBeNull();
+
+		await pointer(shadow, "pointerup", 400, 400);
+		expect(shadow.querySelector(".ghost")).toBeNull();
+	});
+
+	it("states the snap rule on the surface before dragging", async () => {
+		const { shadow } = await mount();
+
+		expect(surface(shadow).getAttribute("title")).toBe(
+			"Drag to move. It snaps to the nearest corner.",
+		);
+	});
+
+	it("styles the ghost, dims the drag source, and animates the settle", async () => {
+		const { shadow } = await mount();
+		const css = shadow.querySelector("style")?.textContent ?? "";
+		const ghostRule = /\.ghost\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+		expect(ghostRule).toContain("pointer-events: none");
+		expect(ghostRule).toContain("var(--floating-toggle-accent)");
+		expect(ghostRule).toContain("background: color-mix(");
+		expect(ghostRule).not.toContain("box-shadow");
+		expect(ghostRule).toContain("border-radius: var(--floating-toggle-radius)");
+		expect(css).toMatch(
+			/\.surface\[data-dragging="true"\]\s*\{[^}]*opacity:\s*0\.6/,
+		);
+		expect(css).toContain(
+			"transition: left 160ms var(--floating-toggle-ease), top 160ms var(--floating-toggle-ease) !important;",
+		);
+		expect(css).toMatch(
+			/:host\(\[data-dragging="true"\]\)\s*\{[^}]*transition:\s*none !important/,
+		);
+	});
+});
+
 describe("floating toggle collapse", () => {
 	it("keeps collapse state in memory without storage writes", async () => {
 		const { shadow, handle, bridge } = await mount();

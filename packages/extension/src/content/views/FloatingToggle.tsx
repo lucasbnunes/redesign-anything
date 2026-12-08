@@ -60,6 +60,7 @@ interface DragState {
 	lastLeft: number;
 	lastTop: number;
 	moved: boolean;
+	snapCorner: Corner | null;
 	pointerId: number | undefined;
 }
 
@@ -137,7 +138,9 @@ export function FloatingToggle({
 	const [size, setSize] = useState<Size>({ width: 0, height: 0 });
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [dragging, setDragging] = useState(false);
 	const dragRef = useRef<DragState | null>(null);
+	const ghostRef = useRef<HTMLDivElement | null>(null);
 	const suppressClickRef = useRef(false);
 
 	// Adjust derived UI state when an authoritative refresh changes the pause
@@ -159,6 +162,40 @@ export function FloatingToggle({
 		},
 		[host, view],
 	);
+
+	// The ghost preview is positioned outside React so a pointer move costs one
+	// style write per quadrant crossing, never a re-render.
+	const placeGhost = useCallback(
+		(targetCorner: Corner) => {
+			const ghost = ghostRef.current;
+			if (ghost === null) {
+				return;
+			}
+			const elementSize = elementSizeOf(host);
+			const position = cornerPosition(
+				targetCorner,
+				viewportSize(host.ownerDocument.defaultView),
+				elementSize,
+			);
+			ghost.style.setProperty("left", `${position.left}px`);
+			ghost.style.setProperty("top", `${position.top}px`);
+			ghost.style.setProperty("width", `${elementSize.width}px`);
+			ghost.style.setProperty("height", `${elementSize.height}px`);
+		},
+		[host],
+	);
+
+	// The ghost only mounts after the drag state renders, so the first move
+	// records its target and this effect positions the freshly mounted node.
+	useEffect(() => {
+		if (!dragging) {
+			return;
+		}
+		const drag = dragRef.current;
+		if (drag !== null && drag.snapCorner !== null) {
+			placeGhost(drag.snapCorner);
+		}
+	}, [dragging, placeGhost]);
 
 	useEffect(() => {
 		host.setAttribute("data-corner", corner);
@@ -229,6 +266,7 @@ export function FloatingToggle({
 				lastLeft: position.left,
 				lastTop: position.top,
 				moved: false,
+				snapCorner: null,
 				pointerId:
 					typeof event.pointerId === "number" ? event.pointerId : undefined,
 			};
@@ -252,6 +290,7 @@ export function FloatingToggle({
 				}
 				drag.moved = true;
 				host.setAttribute("data-dragging", "true");
+				setDragging(true);
 				if (
 					drag.pointerId !== undefined &&
 					isPointerCaptureSupported(event.currentTarget, "setPointerCapture")
@@ -264,16 +303,32 @@ export function FloatingToggle({
 				}
 			}
 
+			const elementSize = elementSizeOf(host);
+			const viewport = viewportSize(host.ownerDocument.defaultView);
 			const position = clampPosition(
 				{ left: drag.baseLeft + deltaX, top: drag.baseTop + deltaY },
-				viewportSize(host.ownerDocument.defaultView),
-				elementSizeOf(host),
+				viewport,
+				elementSize,
 			);
 			drag.lastLeft = position.left;
 			drag.lastTop = position.top;
 			applyPosition(host, position);
+
+			// The preview uses the same release math, so the ghost cannot mark a
+			// different corner from the one the control lands in. The attribute
+			// is written only when the quadrant changes, keeping the move cheap.
+			const target = nearestCorner(
+				position.left + elementSize.width / 2,
+				position.top + elementSize.height / 2,
+				viewport,
+			);
+			if (target !== drag.snapCorner) {
+				drag.snapCorner = target;
+				host.setAttribute("data-snap-corner", target);
+				placeGhost(target);
+			}
 		},
-		[host],
+		[host, placeGhost],
 	);
 
 	const handlePointerEnd = useCallback(
@@ -281,6 +336,8 @@ export function FloatingToggle({
 			const drag = dragRef.current;
 			dragRef.current = null;
 			host.setAttribute("data-dragging", "false");
+			host.removeAttribute("data-snap-corner");
+			setDragging(false);
 
 			if (drag !== null && drag.pointerId !== undefined) {
 				if (
@@ -329,10 +386,15 @@ export function FloatingToggle({
 
 	return (
 		<div className="root">
+			{dragging ? (
+				<div ref={ghostRef} className="ghost" aria-hidden="true" />
+			) : null}
 			<div
 				className={collapsed ? "surface surface--collapsed" : "surface"}
 				data-paused={paused ? "true" : "false"}
 				data-pending={pending ? "true" : "false"}
+				data-dragging={dragging ? "true" : "false"}
+				title="Drag to move. It snaps to the nearest corner."
 				aria-busy={pending}
 				onPointerDown={handlePointerDown}
 				onPointerMove={handlePointerMove}

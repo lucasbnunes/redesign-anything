@@ -296,6 +296,19 @@ function revisionOptions(container: HTMLElement): string[] {
 	).map((element) => element.textContent ?? "");
 }
 
+/**
+ * The timestamp expected for the running locale and timezone.
+ *
+ * Deriving it from Intl keeps the assertion valid on any machine, instead of
+ * pinning a UTC string that only passes where the suite happens to run in UTC.
+ */
+function localTimestamp(createdAt: number): string {
+	return new Intl.DateTimeFormat(undefined, {
+		dateStyle: "medium",
+		timeStyle: "short",
+	}).format(new Date(createdAt));
+}
+
 /** A rule with three stored revisions, the newest carrying a summary. */
 function historyRule(): StyleRule {
 	return rule("Fixture rule", {
@@ -1405,12 +1418,16 @@ describe("revision history and rollback", () => {
 			button(container, "Edit Fixture rule").click();
 		});
 
-		expect(revisionOptions(container)).toEqual([
+		const options = revisionOptions(container);
+
+		expect(options).toEqual([
 			"Select a revision",
-			"Version 3 · 14 Nov 2023, 12:30 UTC · Renamed pattern",
-			"Version 2 · 14 Nov 2023, 11:00 UTC · Updated CSS",
-			"Version 1 · 14 Nov 2023, 10:00 UTC",
+			`Version 3 · ${localTimestamp(Date.UTC(2023, 10, 14, 12, 30))} · Renamed pattern`,
+			`Version 2 · ${localTimestamp(Date.UTC(2023, 10, 14, 11, 0))} · Updated CSS`,
+			`Version 1 · ${localTimestamp(Date.UTC(2023, 10, 14, 10, 0))}`,
 		]);
+		// The timestamp is local time, never the old fixed UTC label.
+		expect(options.join("\n")).not.toContain("UTC");
 		// The metadata is read from storage, not from the bridge.
 		expect(chrome.writes).toEqual([]);
 	});

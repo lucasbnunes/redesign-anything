@@ -17,6 +17,7 @@ import { Switch } from "@heroui/react/switch";
 import type { PatternType, RuleRevision } from "@redesign-anything/shared";
 import { MAX_RULE_REVISIONS } from "@redesign-anything/shared";
 import CssCodeEditor from "./CssCodeEditor";
+import { revisionOptionLabel } from "./lib/revision-time";
 import type { RuleDraft } from "./lib/rule-form";
 import { RULE_PATTERN_TYPES } from "./lib/rule-form";
 
@@ -71,52 +72,6 @@ export const REVISION_OFFLINE_MESSAGE =
 
 /** The option label of an empty revision selection. */
 const NO_REVISION_LABEL = "Select a revision";
-
-const MONTH_LABELS = [
-	"Jan",
-	"Feb",
-	"Mar",
-	"Apr",
-	"May",
-	"Jun",
-	"Jul",
-	"Aug",
-	"Sep",
-	"Oct",
-	"Nov",
-	"Dec",
-] as const;
-
-/**
- * Render one revision timestamp as a fixed UTC label.
- *
- * A fixed format keeps the same text in every browser locale, which keeps the
- * history deterministic for tests and for users who compare two panels.
- */
-export function formatRevisionTimestamp(createdAt: number): string {
-	const date = new Date(createdAt);
-	if (Number.isNaN(date.getTime())) {
-		return String(createdAt);
-	}
-	const pad = (value: number): string => String(value).padStart(2, "0");
-	const month = MONTH_LABELS[date.getUTCMonth()] ?? "";
-	return `${pad(date.getUTCDate())} ${month} ${date.getUTCFullYear()}, ${pad(
-		date.getUTCHours(),
-	)}:${pad(date.getUTCMinutes())} UTC`;
-}
-
-/** One revision option: version, timestamp, and the optional summary. */
-export function revisionOptionLabel(revision: RuleRevision): string {
-	const parts = [
-		`Version ${revision.version}`,
-		formatRevisionTimestamp(revision.createdAt),
-	];
-	const summary = revision.summary?.trim() ?? "";
-	if (summary !== "") {
-		parts.push(summary);
-	}
-	return parts.join(" · ");
-}
 
 /**
  * Select the visible revision history: newest first and bounded.

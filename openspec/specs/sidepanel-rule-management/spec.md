@@ -118,7 +118,7 @@ Saving the editor SHALL commit the previewed CSS as one new rule version with on
 - **THEN** the preview is removed and committed CSS applies again
 
 ### Requirement: Revision history is visible for each rule
-The Side Panel SHALL show the selected rule's stored revision history, up to the 20 most recent entries with version, timestamp, and optional summary, newest first, regardless of connection state.
+The Side Panel SHALL show the selected rule's stored revision history, up to the 20 most recent entries with version, timestamp, and optional summary, newest first, regardless of connection state. Each timestamp SHALL be rendered in the user's current locale and local timezone rather than as fixed UTC text, and SHALL show both date and time.
 
 #### Scenario: Rule with history
 - **WHEN** the user opens a rule that has revision entries
@@ -127,6 +127,10 @@ The Side Panel SHALL show the selected rule's stored revision history, up to the
 #### Scenario: Rule without history or offline
 - **WHEN** the selected rule has no revision entries or no leader is connected
 - **THEN** the history control shows an empty state or the metadata-only list respectively, without failing
+
+#### Scenario: Revision timestamps use the user's locale and timezone
+- **WHEN** the user views a rule's revision history in a browser whose locale is not English or whose timezone is not UTC
+- **THEN** each revision option shows the revision date and time in that locale's format and in the local timezone, without a hard-coded UTC suffix
 
 ### Requirement: Rollback requires a leader connection
 The Side Panel SHALL enable revision revert and Undo only while the extension has an open leader connection, and SHALL otherwise disable both actions with an explicit message that rollback needs the server while keeping history metadata visible.

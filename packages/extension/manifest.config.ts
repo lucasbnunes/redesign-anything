@@ -7,11 +7,17 @@ export default defineManifest({
 	description: pkg.description,
 	version: pkg.version,
 	icons: {
-		48: "public/logo.png",
+		16: "public/icons/icon-16.png",
+		32: "public/icons/icon-32.png",
+		48: "public/icons/icon-48.png",
+		128: "public/icons/icon-128.png",
 	},
 	action: {
 		default_icon: {
-			48: "public/logo.png",
+			16: "public/icons/icon-16.png",
+			32: "public/icons/icon-32.png",
+			48: "public/icons/icon-48.png",
+			128: "public/icons/icon-128.png",
 		},
 		default_popup: "src/popup/index.html",
 	},

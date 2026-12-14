@@ -23,8 +23,8 @@
 
 ## 4. CodeMirror brand theme
 
-- [ ] 4.1 Create `packages/extension/src/sidepanel/editor-theme.ts` exporting brand light and dark themes built with `createTheme` from `@uiw/codemirror-themes` using the provisional syntax mapping in design.md decision 9, and verify `npm run typecheck` passes with the new module
-- [ ] 4.2 Replace `githubLight`/`githubDark` in `CssCodeEditor.tsx`'s `editorTheme()` with the brand themes, remove the `@uiw/codemirror-theme-github` dependency from `package.json`, and verify `npm run build` and the extension test suite pass with the dependency removed
+- [x] 4.1 Create `packages/extension/src/sidepanel/editor-theme.ts` exporting brand light and dark themes built with `createTheme` from `@uiw/codemirror-themes` using the provisional syntax mapping in design.md decision 9, and verify `npm run typecheck` passes with the new module
+- [x] 4.2 Replace `githubLight`/`githubDark` in `CssCodeEditor.tsx`'s `editorTheme()` with the brand themes, remove the `@uiw/codemirror-theme-github` dependency from `package.json`, and verify `npm run build` and the extension test suite pass with the dependency removed
 - [ ] 4.3 Verify the editor visually in both color schemes: syntax highlighting uses the brand mapping, the background follows the field token, and the theme still switches live with the OS color-scheme
 
 ## 5. End-to-end verification and cleanup

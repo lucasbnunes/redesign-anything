@@ -8,6 +8,12 @@
  *
  * The `:host` selectors apply only inside a Shadow Root; they match nothing in
  * an ordinary document.
+ *
+ * Brand anchors (from the logo mark): coral #FF7A66, lavender #A98BEF,
+ * ink #20202A. Values are literals in the existing HeroUI variable names —
+ * no primitive scale is shipped, so the Shadow Root stays self-contained.
+ * HeroUI derives hover/soft/disabled states from these anchors; the single
+ * deliberate derivation override is `--accent-soft-foreground` below.
  */
 
 :root,
@@ -21,41 +27,56 @@
 :host([data-theme="light"]),
 :host([data-theme="default"]) {
 	/* Theme Colors (Light Mode) */
-	--accent: oklch(85.19% 0.0677 261.31);
-	--accent-foreground: oklch(15% 0.0135 261.31);
-	--background: oklch(97.02% 0.0065 261.31);
-	--border: oklch(90.00% 0.0065 261.31);
-	--danger: oklch(65.32% 0.2358 26.64);
-	--danger-foreground: oklch(99.11% 0 0);
-	--default: oklch(94.00% 0.0065 261.31);
-	--default-foreground: oklch(21.03% 0.0059 261.31);
-	--field-background: oklch(100.00% 0.0032 261.31);
-	--field-border: transparent;
-	--field-foreground: oklch(21.03% 0.0065 261.31);
-	--field-placeholder: oklch(55.17% 0.013 261.31);
-	--focus: oklch(85.19% 0.0677 261.31);
-	--foreground: oklch(21.03% 0.0065 261.31);
-	--muted: oklch(55.17% 0.013 261.31);
-	--overlay: oklch(100.00% 0.0019 261.31);
-	--overlay-foreground: oklch(21.03% 0.0065 261.31);
-	--scrollbar: oklch(87.10% 0.0065 261.31);
-	--segment: oklch(100.00% 0.0065 261.31);
-	--segment-foreground: oklch(21.03% 0.0065 261.31);
-	--separator: oklch(92.00% 0.0065 261.31);
-	--success: oklch(73.29% 0.196 151.71);
-	--success-foreground: oklch(21.03% 0.0059 151.71);
-	--surface: oklch(100.00% 0.0032 261.31);
-	--surface-foreground: oklch(21.03% 0.0065 261.31);
-	--surface-secondary: oklch(95.24% 0.0052 261.31);
-	--surface-secondary-foreground: oklch(21.03% 0.0065 261.31);
-	--surface-tertiary: oklch(93.73% 0.0052 261.31);
-	--surface-tertiary-foreground: oklch(21.03% 0.0065 261.31);
-	--warning: oklch(78.19% 0.1606 73.23);
-	--warning-foreground: oklch(21.03% 0.0059 73.23);
+	--accent: #ff7a66;
+	--accent-foreground: #20202a;
+	/* Derived secondary-button text measures 3.61:1 on the lavender-100
+	   secondary background in light mode — below AA for 14px text. This
+	   override (ink-900) passes; the dark override below also passes (the
+	   derived dark value was 4.74:1). */
+	--accent-soft-foreground: #20202a;
+	--background: #f8f6f9;
+	--border: #d9d7e2;
+	--danger: #d92d20;
+	--danger-foreground: #ffffff;
+	--default: #ece5fd;
+	--default-foreground: #20202a;
+	--field-background: #ffffff;
+	--field-border: #d9cbfb;
+	--field-foreground: #20202a;
+	--field-placeholder: #8f8ca3;
+	--focus: #8f6be1;
+	--foreground: #20202a;
+	--muted: #6e6b84;
+	--overlay: #ffffff;
+	--overlay-foreground: #20202a;
+	--scrollbar: #b8b5c7;
+	--segment: #ffffff;
+	--segment-foreground: #20202a;
+	--separator: #eceaf1;
+	--success: #1e7a46;
+	--success-foreground: #ffffff;
+	--surface: #ffffff;
+	--surface-foreground: #20202a;
+	--surface-secondary: #f5f1fe;
+	--surface-secondary-foreground: #20202a;
+	--surface-tertiary: #ece5fd;
+	--surface-tertiary-foreground: #20202a;
+	--warning: #dd9006;
+	--warning-foreground: #20202a;
+
+	/* App tokens (hand-rolled surfaces only) */
+	--tab-underline: #f05a44;
+	--card-active-border: #f05a44;
+	--card-matched-bg: #f5f1fe;
+	--card-matched-border: #c3a9f7;
+	--badge-matched-bg: #a98bef;
+	--badge-matched-fg: #20202a;
+	--indicator-active: #ff7a66;
+	--indicator-paused: #b79af2;
 
 	/* Border Radius */
-	--radius: 0.25rem;
-	--field-radius: 0.25rem;
+	--radius: 8px;
+	--field-radius: 8px;
 
 	/* Font Family */
 	--font-sans: var(
@@ -75,35 +96,48 @@
 :host([data-theme="dark"]) {
 	color-scheme: dark;
 	/* Theme Colors (Dark Mode) */
-	--accent: oklch(85.19% 0.0677 261.31);
-	--accent-foreground: oklch(15% 0.0135 261.31);
-	--background: oklch(12.00% 0.0065 261.31);
-	--border: oklch(28.00% 0.0065 261.31);
-	--danger: oklch(59.40% 0.1993 25.53);
-	--danger-foreground: oklch(99.11% 0 0);
-	--default: oklch(27.40% 0.0065 261.31);
-	--default-foreground: oklch(99.11% 0 0);
-	--field-background: oklch(21.03% 0.013 261.31);
-	--field-border: transparent;
-	--field-foreground: oklch(99.11% 0.0065 261.31);
-	--field-placeholder: oklch(70.50% 0.013 261.31);
-	--focus: oklch(85.19% 0.0677 261.31);
-	--foreground: oklch(99.11% 0.0065 261.31);
-	--muted: oklch(70.50% 0.013 261.31);
-	--overlay: oklch(21.03% 0.013 261.31);
-	--overlay-foreground: oklch(99.11% 0.0065 261.31);
-	--scrollbar: oklch(70.50% 0.0065 261.31);
-	--segment: oklch(39.64% 0.0065 261.31);
-	--segment-foreground: oklch(99.11% 0.0065 261.31);
-	--separator: oklch(25.00% 0.0065 261.31);
-	--success: oklch(73.29% 0.196 151.71);
-	--success-foreground: oklch(21.03% 0.0059 151.71);
-	--surface: oklch(21.03% 0.013 261.31);
-	--surface-foreground: oklch(99.11% 0.0065 261.31);
-	--surface-secondary: oklch(25.70% 0.0097 261.31);
-	--surface-secondary-foreground: oklch(99.11% 0.0065 261.31);
-	--surface-tertiary: oklch(27.21% 0.0097 261.31);
-	--surface-tertiary-foreground: oklch(99.11% 0.0065 261.31);
-	--warning: oklch(82.03% 0.1406 77.24);
-	--warning-foreground: oklch(21.03% 0.0059 77.24);
+	--accent: #ff7a66;
+	--accent-foreground: #20202a;
+	/* See the light block: derived value is 3.61:1 in light (fails AA);
+	   this ink/lavender-50 pair passes in both themes. */
+	--accent-soft-foreground: #f5f1fe;
+	--background: #20202a;
+	--border: #35333f;
+	--danger: #f04438;
+	--danger-foreground: #13131b;
+	--default: #4d3787;
+	--default-foreground: #f5f1fe;
+	--field-background: #13131b;
+	--field-border: #35333f;
+	--field-foreground: #f5f1fe;
+	--field-placeholder: #8f8ca3;
+	--focus: #b79af2;
+	--foreground: #f5f1fe;
+	--muted: #b8b5c7;
+	--overlay: #2e2c3a;
+	--overlay-foreground: #f5f1fe;
+	--scrollbar: #6e6b84;
+	--segment: #4c4a61;
+	--segment-foreground: #f5f1fe;
+	--separator: #2e2c3a;
+	--success: #2fa866;
+	--success-foreground: #13131b;
+	--surface: #23222d;
+	--surface-foreground: #f5f1fe;
+	--surface-secondary: #2e2c3a;
+	--surface-secondary-foreground: #f5f1fe;
+	--surface-tertiary: #35333f;
+	--surface-tertiary-foreground: #f5f1fe;
+	--warning: #f5b544;
+	--warning-foreground: #13131b;
+
+	/* App tokens (hand-rolled surfaces only) */
+	--tab-underline: #ff7a66;
+	--card-active-border: #ff7a66;
+	--card-matched-bg: color-mix(in oklab, #a98bef 14%, #20202a);
+	--card-matched-border: #7553cc;
+	--badge-matched-bg: #a98bef;
+	--badge-matched-fg: #20202a;
+	--indicator-active: #ff7a66;
+	--indicator-paused: #8f6be1;
 }

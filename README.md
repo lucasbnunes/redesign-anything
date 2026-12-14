@@ -1,7 +1,7 @@
 <!-- markdownlint-disable MD033 -->
 <div align="center">
 
-<img src="./packages/extension/public/logo.png" alt="Redesign Anything" align="center" height="72" />
+<img src="./packages/extension/public/icons/icon-128.png" alt="Redesign Anything" align="center" height="72" />
 
 # Redesign Anything
 

@@ -24,8 +24,8 @@ ${THEME_TOKENS}
 		--default-hover,
 		color-mix(in oklab, var(--default) 96%, var(--default-foreground) 4%)
 	);
-	--floating-toggle-accent: var(--success);
-	--floating-toggle-warning: var(--warning);
+	--floating-toggle-accent: var(--indicator-active);
+	--floating-toggle-paused: var(--indicator-paused);
 	--floating-toggle-danger: var(--danger-soft-foreground, var(--danger));
 	--floating-toggle-danger-line: color-mix(
 		in oklab,
@@ -36,7 +36,7 @@ ${THEME_TOKENS}
 		--danger-soft,
 		color-mix(in oklab, var(--danger) 12%, var(--surface))
 	);
-	--floating-toggle-radius: calc(var(--radius) * 3);
+	--floating-toggle-radius: calc(var(--radius) * 2);
 	--floating-toggle-control-radius: calc(var(--radius) * 2);
 	--floating-toggle-ease: var(
 		--ease-out-fluid,
@@ -158,7 +158,7 @@ ${THEME_TOKENS}
 }
 
 .surface[data-paused="true"] .indicator {
-	background: var(--floating-toggle-warning);
+	background: var(--floating-toggle-paused);
 }
 
 .label {

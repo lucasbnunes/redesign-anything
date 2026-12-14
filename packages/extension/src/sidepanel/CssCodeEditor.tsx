@@ -32,9 +32,9 @@ import {
 	keymap,
 	lineNumbers,
 } from "@codemirror/view";
-import { githubDark, githubLight } from "@uiw/codemirror-theme-github";
 import { useEffect, useRef } from "react";
 import { type ResolvedTheme, useResolvedTheme } from "../theme/ThemeProvider";
+import { brandDark, brandLight } from "./editor-theme";
 
 /** Props for {@link CssCodeEditor}. */
 export interface CssCodeEditorProps {
@@ -89,7 +89,7 @@ const BASE_EXTENSIONS: readonly Extension[] = [
 ];
 
 function editorTheme(theme: ResolvedTheme): Extension {
-	return theme === "dark" ? githubDark : githubLight;
+	return theme === "dark" ? brandDark : brandLight;
 }
 
 function readOnlyExtension(readOnly: boolean): Extension {

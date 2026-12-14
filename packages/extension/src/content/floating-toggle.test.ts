@@ -244,7 +244,19 @@ describe("floating toggle isolation", () => {
 			expect(style?.textContent).toContain(
 				"--floating-toggle-ink: var(--foreground)",
 			);
-			expect(style?.textContent).toContain("--surface: oklch(");
+			expect(style?.textContent).toContain("--surface: #ffffff");
+			expect(style?.textContent).toContain(
+				"--floating-toggle-accent: var(--indicator-active)",
+			);
+			expect(style?.textContent).toContain(
+				"--floating-toggle-paused: var(--indicator-paused)",
+			);
+			expect(style?.textContent).toContain(
+				"--floating-toggle-radius: calc(var(--radius) * 2)",
+			);
+			expect(style?.textContent).not.toContain("--floating-toggle-warning");
+			expect(style?.textContent).not.toContain("var(--success)");
+			expect(style?.textContent).not.toContain("var(--warning)");
 			expect(handle.host.classList.contains("light")).toBe(true);
 			expect(handle.host.getAttribute("data-theme")).toBe("light");
 

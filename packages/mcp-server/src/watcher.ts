@@ -86,6 +86,10 @@ export class StylesheetWatcher {
 		const watcher = watch(this.#stylesDir, {
 			ignoreInitial: true,
 			depth: 0,
+			awaitWriteFinish: {
+				stabilityThreshold: this.#debounceMs,
+				pollInterval: Math.max(10, this.#debounceMs / 2),
+			},
 		});
 		this.#watcher = watcher;
 		watcher.on("add", (path) => this.#schedule(path));

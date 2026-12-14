@@ -17,9 +17,9 @@
 
 ## 3. Floating toggle restyle
 
-- [ ] 3.1 In `floating-toggle-styles.ts`, change the indicator aliases: `--floating-toggle-accent` reads `--indicator-active` and the paused dot reads `--indicator-paused` (replacing `--success`/`--warning`), and verify the paused and active indicator colors come from the new tokens in both schemes
-- [ ] 3.2 Change the expanded radius multiplier from `calc(var(--radius) * 3)` to `* 2` and verify the expanded control measures 16px corner radius with `--radius` at 8px
-- [ ] 3.3 Run the extension test suite and `npm run typecheck`, and verify the floating toggle tests still pass with the restyled stylesheet
+- [x] 3.1 In `floating-toggle-styles.ts`, change the indicator aliases: `--floating-toggle-accent` reads `--indicator-active` and the paused dot reads `--indicator-paused` (replacing `--success`/`--warning`), and verify the paused and active indicator colors come from the new tokens in both schemes
+- [x] 3.2 Change the expanded radius multiplier from `calc(var(--radius) * 3)` to `* 2` and verify the expanded control measures 16px corner radius with `--radius` at 8px
+- [x] 3.3 Run the extension test suite and `npm run typecheck`, and verify the floating toggle tests still pass with the restyled stylesheet
 
 ## 4. CodeMirror brand theme
 

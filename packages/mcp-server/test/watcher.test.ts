@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { StyleRule } from "@redesign-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -105,6 +105,44 @@ describe("StylesheetWatcher", () => {
 		await delay(200);
 
 		expect(onExternalEdit).toHaveBeenCalledTimes(1);
+		expect(onExternalEdit).toHaveBeenCalledWith({
+			ruleId: rule.id,
+			css: "body { color: teal; }",
+		});
+	});
+
+	it("does not report an edit while a rewrite is held mid-write, then commits the final content once", async () => {
+		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const rule = createTestRule();
+		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
+		await writeFile(stylesheet, rule.css, "utf8");
+
+		const onExternalEdit = vi.fn();
+		await startWatcher({
+			stylesDir,
+			lookupRule: () => rule,
+			onExternalEdit,
+		});
+
+		// Truncate in place and hold the handle open past the debounce (and
+		// past the empty-read retry), so the file is empty mid-rewrite.
+		const handle = await open(stylesheet, "w");
+		try {
+			await delay(300);
+			expect(onExternalEdit).not.toHaveBeenCalled();
+
+			await handle.writeFile("body { color: navy; }");
+		} finally {
+			await handle.close();
+		}
+		await waitFor(() => onExternalEdit.mock.calls.length > 0);
+		await delay(200);
+
+		expect(onExternalEdit).toHaveBeenCalledTimes(1);
+		expect(onExternalEdit).toHaveBeenCalledWith({
+			ruleId: rule.id,
+			css: "body { color: navy; }",
+		});
 	});
 
 	it("suppresses internal storage commits and still reports later external edits", async () => {
@@ -301,6 +339,32 @@ describe("StylesheetWatcher", () => {
 
 		await writeFile(join(stylesDir, "not-a-rule.css"), "body {}", "utf8");
 		await delay(300);
+
+		expect(onExternalEdit).not.toHaveBeenCalled();
+	});
+
+	it("stops cleanly while a write-finish stability poll is pending", async () => {
+		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const rule = createTestRule();
+		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
+		await writeFile(stylesheet, rule.css, "utf8");
+
+		const onExternalEdit = vi.fn();
+		const watcher = await startWatcher({
+			stylesDir,
+			lookupRule: () => rule,
+			onExternalEdit,
+		});
+
+		const handle = await open(stylesheet, "w");
+		try {
+			await handle.writeFile("body { color: purple; }");
+			// Stop well inside the stability window, before any settle fires.
+			await delay(10);
+			await expect(watcher.stop()).resolves.toBeUndefined();
+		} finally {
+			await handle.close();
+		}
 
 		expect(onExternalEdit).not.toHaveBeenCalled();
 	});

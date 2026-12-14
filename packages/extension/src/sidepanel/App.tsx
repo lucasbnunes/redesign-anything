@@ -26,6 +26,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { useResolvedTheme } from "../theme/ThemeProvider";
 import type { UserControlClient, UserControlResponse } from "../user-control";
 import RuleEditor, { type RuleEditorSession } from "./Editor";
 import type { SidePanelChromeAdapter } from "./lib/chrome-adapter";
@@ -149,6 +150,7 @@ export default function App({
 		controller.getSnapshot,
 		controller.getSnapshot,
 	);
+	const resolvedTheme = useResolvedTheme();
 
 	const [previewWriter] = useState(
 		() => new PreviewWriter({ adapter, delayMs: previewDebounceMs }),
@@ -662,11 +664,23 @@ export default function App({
 	return (
 		<main className="flex min-h-screen w-full flex-col gap-4 bg-background p-4 text-sm text-foreground">
 			<header className="flex items-start justify-between gap-3">
-				<div className="min-w-0">
-					<h1 className="text-base font-medium leading-tight">
-						Redesign Anything
-					</h1>
-					<p className="mt-0.5 text-xs text-muted">Rule manager</p>
+				<div className="flex min-w-0 items-center gap-2">
+					<img
+						aria-hidden="true"
+						alt=""
+						src={
+							resolvedTheme === "dark"
+								? "/monochrome-light.svg"
+								: "/monochrome-dark.svg"
+						}
+						className="size-8 shrink-0"
+					/>
+					<div className="min-w-0">
+						<h1 className="text-base font-medium leading-tight">
+							Redesign Anything
+						</h1>
+						<p className="mt-0.5 text-xs text-muted">Rule manager</p>
+					</div>
 				</div>
 				{connected === null ? (
 					<span className="text-xs text-muted" role="status">
@@ -709,8 +723,8 @@ export default function App({
 					onKeyDown={handleTabKeyDown}
 					className={
 						listView === "page"
-							? "border-b-2 border-foreground px-3 py-2 text-sm font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-							: "border-b-2 border-transparent px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+							? "border-b-2 border-[var(--tab-underline)] px-3 py-2 text-sm font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+							: "border-b-2 border-transparent px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 					}
 				>
 					{THIS_PAGE_TAB_LABEL}
@@ -736,8 +750,8 @@ export default function App({
 					onKeyDown={handleTabKeyDown}
 					className={
 						listView === "all"
-							? "border-b-2 border-foreground px-3 py-2 text-sm font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-							: "border-b-2 border-transparent px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+							? "border-b-2 border-[var(--tab-underline)] px-3 py-2 text-sm font-medium text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+							: "border-b-2 border-transparent px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 					}
 				>
 					{ALL_RULES_TAB_LABEL}
@@ -915,6 +929,15 @@ export default function App({
 																const deleting =
 																	pending?.kind === "delete" &&
 																	pending.ruleId === rule.id;
+																// Enabled (active) border outranks the matched
+																// border; the matched fill still shows inside it.
+																const cardClassName = rule.enabled
+																	? matching
+																		? "flex flex-col gap-2 rounded-xl border border-[var(--card-active-border)] bg-[var(--card-matched-bg)] px-3 py-3"
+																		: "flex flex-col gap-2 rounded-xl border border-[var(--card-active-border)] bg-surface px-3 py-3"
+																	: matching
+																		? "flex flex-col gap-2 rounded-xl border border-[var(--card-matched-border)] bg-[var(--card-matched-bg)] px-3 py-3"
+																		: "flex flex-col gap-2 rounded-xl border border-border bg-surface px-3 py-3";
 																return (
 																	<li
 																		key={rule.id}
@@ -922,11 +945,7 @@ export default function App({
 																			matching ? "true" : undefined
 																		}
 																		aria-current={matching ? "true" : undefined}
-																		className={
-																			matching
-																				? "flex flex-col gap-2 rounded-xl border border-border-secondary bg-surface-secondary px-3 py-3"
-																				: "flex flex-col gap-2 rounded-xl border border-border bg-surface px-3 py-3"
-																		}
+																		className={cardClassName}
 																	>
 																		<div className="flex items-center justify-between gap-3">
 																			<p
@@ -984,11 +1003,7 @@ export default function App({
 																						>
 																							·
 																						</span>
-																						<span className="flex items-center gap-1.5 text-muted">
-																							<span
-																								aria-hidden="true"
-																								className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]"
-																							/>
+																						<span className="flex items-center gap-1.5 rounded-full bg-[var(--badge-matched-bg)] px-1.5 py-0.5 font-medium leading-4 text-[var(--badge-matched-fg)]">
 																							Matches this page
 																						</span>
 																					</>

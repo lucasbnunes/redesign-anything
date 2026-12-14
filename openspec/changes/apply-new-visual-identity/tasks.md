@@ -9,11 +9,11 @@
 
 ## 2. Side Panel and Popup surfaces
 
-- [ ] 2.1 Add the brand mark to the Side Panel header: an `aria-hidden` `<img>` beside the title whose `src` switches between `monochrome-dark.svg` (light) and `monochrome-light.svg` (dark) via `useResolvedTheme()`, and verify the Side Panel renders the mark in both schemes
-- [ ] 2.2 Add the same brand mark to the Popup header and verify the Popup renders the mark in both schemes
-- [ ] 2.3 Restyle the Side Panel view tabs: selected underline reads `--tab-underline` (replacing `border-foreground`) and keyboard focus uses the lavender focus color (replacing `outline-foreground`), and verify the selected tab shows a coral underline and lavender focus ring in both schemes
-- [ ] 2.4 Restyle rule cards in the Side Panel list: enabled cards read `--card-active-border`, matched cards read the matched fill/border/badge tokens, active outranks matched on the border, and disabled/matched-off cards stay neutral — verify all four enabled/matched combinations render correctly
-- [ ] 2.5 Run the extension test suite (`npm run test` in `packages/extension`) and `npm run typecheck`, and verify all existing Side Panel and Popup tests still pass with the restyled markup
+- [x] 2.1 Add the brand mark to the Side Panel header: an `aria-hidden` `<img>` beside the title whose `src` switches between `monochrome-dark.svg` (light) and `monochrome-light.svg` (dark) via `useResolvedTheme()`, and verify the Side Panel renders the mark in both schemes
+- [x] 2.2 Add the same brand mark to the Popup header and verify the Popup renders the mark in both schemes
+- [x] 2.3 Restyle the Side Panel view tabs: selected underline reads `--tab-underline` (replacing `border-foreground`) and keyboard focus uses the lavender focus color (replacing `outline-foreground`), and verify the selected tab shows a coral underline and lavender focus ring in both schemes
+- [x] 2.4 Restyle rule cards in the Side Panel list: enabled cards read `--card-active-border`, matched cards read the matched fill/border/badge tokens, active outranks matched on the border, and disabled/matched-off cards stay neutral — verify all four enabled/matched combinations render correctly
+- [x] 2.5 Run the extension test suite (`npm run test` in `packages/extension`) and `npm run typecheck`, and verify all existing Side Panel and Popup tests still pass with the restyled markup
 
 ## 3. Floating toggle restyle
 

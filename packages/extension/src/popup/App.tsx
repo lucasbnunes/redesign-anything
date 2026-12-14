@@ -17,6 +17,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { useResolvedTheme } from "../theme/ThemeProvider";
 import type { UserControlClient, UserControlResponse } from "../user-control";
 import type { PopupChromeAdapter } from "./lib/chrome-adapter";
 import {
@@ -78,6 +79,7 @@ export default function App({
 		controller.getSnapshot,
 		controller.getSnapshot,
 	);
+	const resolvedTheme = useResolvedTheme();
 
 	const [connected, setConnected] = useState<boolean | null>(null);
 	const [statusError, setStatusError] = useState<string | null>(null);
@@ -269,9 +271,21 @@ export default function App({
 	return (
 		<main className="flex min-h-[15rem] w-[22.5rem] flex-col gap-4 bg-background p-4 text-sm text-foreground">
 			<header className="flex items-center justify-between gap-3">
-				<h1 className="text-base font-medium leading-tight">
-					Redesign Anything
-				</h1>
+				<div className="flex min-w-0 items-center gap-2">
+					<img
+						aria-hidden="true"
+						alt=""
+						src={
+							resolvedTheme === "dark"
+								? "/monochrome-light.svg"
+								: "/monochrome-dark.svg"
+						}
+						className="size-8 shrink-0"
+					/>
+					<h1 className="text-base font-medium leading-tight">
+						Redesign Anything
+					</h1>
+				</div>
 				{connected === null ? (
 					<span className="text-xs text-muted" role="status">
 						Checking connection…

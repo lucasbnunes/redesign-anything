@@ -25,14 +25,14 @@
 
 - [x] 4.1 Create `packages/extension/src/sidepanel/editor-theme.ts` exporting brand light and dark themes built with `createTheme` from `@uiw/codemirror-themes` using the provisional syntax mapping in design.md decision 9, and verify `npm run typecheck` passes with the new module
 - [x] 4.2 Replace `githubLight`/`githubDark` in `CssCodeEditor.tsx`'s `editorTheme()` with the brand themes, remove the `@uiw/codemirror-theme-github` dependency from `package.json`, and verify `npm run build` and the extension test suite pass with the dependency removed
-- [ ] 4.3 Verify the editor visually in both color schemes: syntax highlighting uses the brand mapping, the background follows the field token, and the theme still switches live with the OS color-scheme
+- [x] 4.3 Verify the editor visually in both color schemes: syntax highlighting uses the brand mapping, the background follows the field token, and the theme still switches live with the OS color-scheme
 
 ## 5. End-to-end verification and cleanup
 
-- [ ] 5.1 Load the built extension in Chrome and verify every surface in both color schemes: Popup, Side Panel (tabs, all four rule-card states, editor with CSS), and the floating control on a host page in active and paused states
-- [ ] 5.2 Verify keyboard accessibility on every themed surface: focus indicators are the lavender ring and never removed, and the header mark is ignored by the accessibility tree
-- [ ] 5.3 Delete `docs/design-system/` after 5.1 and 5.2 pass, and verify no source file references it (grep the repo for `design-system`) and `npm run build` still succeeds
-- [ ] 5.4 Run the full check suite (`npm run typecheck`, `npm run test`, `npm run check`) at the repo root and verify everything is green
+- [x] 5.1 Load the built extension in Chrome and verify every surface in both color schemes: Popup, Side Panel (tabs, all four rule-card states, editor with CSS), and the floating control on a host page in active and paused states
+- [x] 5.2 Verify keyboard accessibility on every themed surface: focus indicators are the lavender ring and never removed, and the header mark is ignored by the accessibility tree
+- [x] 5.3 Delete `docs/design-system/` after 5.1 and 5.2 pass, and verify no source file references it (grep the repo for `design-system`) and `npm run build` still succeeds
+- [x] 5.4 Run the full check suite (`npm run typecheck`, `npm run test`, `npm run check`) at the repo root and verify everything is green
 
 ## Workflow follow-up
 

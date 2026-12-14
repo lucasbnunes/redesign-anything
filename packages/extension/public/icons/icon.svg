@@ -1,0 +1,14 @@
+<!--
+  Master icon: tight square crop of ../full-color.svg (no background tile).
+  The viewBox is the mark's exact bounding box expanded to a square
+  (mark bbox x 17.89..107.08, y 9.98..109.23 in full-color.svg coordinates),
+  so the mark fills the full height of the icon at every size.
+  Regenerate PNGs with @resvg/resvg-js: fitTo {mode:"width", value:N},
+  transparent background, for N in 16/32/48/128 -> icon-N.png
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12.86 9.98 99.26 99.26" role="img" aria-labelledby="title desc">
+  <title id="title">Redesign Anything — Morph Core icon</title>
+  <desc id="desc">A small lavender frame sits inside a freeform coral silhouette with a clear moat of negative space, cropped edge-to-edge with no background.</desc>
+  <path fill="#FF7A66" fill-rule="evenodd" d="M60 12c16-6 33 2 40 16 6 12 1 23 5 35 5 15 1 31-12 39-10 7-22 3-33 6-14 4-29-2-35-15-5-10-1-20-5-30-5-14-1-29 11-38 8-6 18-9 29-13ZM52 34c-10 0-18 8-18 18v24c0 10 8 18 18 18h24c10 0 18-8 18-18V52c0-10-8-18-18-18H52Z"/>
+  <path fill="#A98BEF" fill-rule="evenodd" d="M54 42c-7 0-12 5-12 12v20c0 7 5 12 12 12h20c7 0 12-5 12-12V54c0-7-5-12-12-12H54Zm2 12c-1 0-2 1-2 2v16c0 1 1 2 2 2h16c1 0 2-1 2-2V56c0-1-1-2-2-2H56Z"/>
+</svg>

@@ -41,6 +41,8 @@ import {
 	type Size,
 } from "./floating-toggle-position";
 import { FLOATING_TOGGLE_STYLES } from "./floating-toggle-styles";
+import iconCoreLogo from "../../../public/icons/icon-core.svg";
+import iconLogo from "../../../public/icons/icon.svg";
 
 /** Movement in pixels that turns a pointer press into a drag. */
 export const DRAG_ACTIVATION_THRESHOLD_PX = 4;
@@ -133,7 +135,7 @@ export function FloatingToggle({
 	paused,
 	bridge,
 }: FloatingToggleProps) {
-	const [collapsed, setCollapsed] = useState(false);
+	const [collapsed, setCollapsed] = useState(true);
 	const [corner, setCorner] = useState<Corner>("bottom-right");
 	const [size, setSize] = useState<Size>({ width: 0, height: 0 });
 	const [pending, setPending] = useState(false);
@@ -411,7 +413,13 @@ export function FloatingToggle({
 							setCollapsed(false);
 						}}
 					>
-						<span className="indicator" aria-hidden="true" />
+						<img
+							className="pill-logo"
+							src={paused ? iconCoreLogo : iconLogo}
+							alt=""
+							aria-hidden="true"
+							draggable={false}
+						/>
 					</button>
 				) : (
 					<>

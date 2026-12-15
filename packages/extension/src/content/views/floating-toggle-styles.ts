@@ -259,9 +259,10 @@ ${THEME_TOKENS}
 	outline-offset: 2px;
 }
 
-.pill .indicator {
-	width: 10px;
-	height: 10px;
+.pill .pill-logo {
+	display: block;
+	width: 24px;
+	height: 24px;
 }
 
 .error {

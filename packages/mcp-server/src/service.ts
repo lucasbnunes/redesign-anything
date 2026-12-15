@@ -565,8 +565,8 @@ export class RuleService {
 	 * Commit a genuine external stylesheet edit as a new CSS version.
 	 *
 	 * The watcher calls this after comparing file content with the committed
-	 * rule. Missing, tombstoned, or identical content is ignored, so a redundant
-	 * event can never create a revision.
+	 * rule. Missing, tombstoned, identical, or empty content is ignored, so a
+	 * redundant or mid-rewrite event can never create a revision.
 	 */
 	async applyExternalEdit(
 		ruleId: string,
@@ -581,7 +581,7 @@ export class RuleService {
 			}
 
 			const normalized = normalizeCssNewlines(css);
-			if (normalized === previous.css) {
+			if (normalized === "" || normalized === previous.css) {
 				return rules;
 			}
 

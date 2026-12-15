@@ -625,6 +625,27 @@ describe("RuleService external edits", () => {
 		).toBeUndefined();
 		expect(fixture.storage.getRule(created.id)?.version).toBe(2);
 	});
+
+	it("ignores empty CSS with no version, revision, broadcast, or stylesheet write", async () => {
+		const onCommitted = vi.fn();
+		const fixture = await createFixture({ onCommitted });
+		const created = await createRule(fixture);
+		onCommitted.mockClear();
+		const stylesheetBefore = await fixture.storage.readStylesheet(created.id);
+
+		expect(
+			await fixture.service.applyExternalEdit(created.id, ""),
+		).toBeUndefined();
+
+		const after = fixture.storage.getRule(created.id);
+		expect(after?.version).toBe(created.version);
+		expect(after?.css).toBe(created.css);
+		expect(after?.revisions).toEqual(created.revisions);
+		expect(onCommitted).not.toHaveBeenCalled();
+		expect(await fixture.storage.readStylesheet(created.id)).toBe(
+			stylesheetBefore,
+		);
+	});
 });
 
 /** Assert that a synchronous call throws a service error with one code. */

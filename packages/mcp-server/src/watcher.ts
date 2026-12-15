@@ -63,6 +63,8 @@ export class StylesheetWatcher {
 	readonly #debounceMs: number;
 	readonly #timers = new Map<string, NodeJS.Timeout>();
 	readonly #expected = new Map<string, string | null>();
+	/** Paths whose current settle chain already used its one empty-read retry. */
+	readonly #emptyRetries = new Set<string>();
 	readonly #pending = new Map<string, Promise<void>>();
 	#watcher: FSWatcher | undefined;
 	#stopped = false;
@@ -86,6 +88,10 @@ export class StylesheetWatcher {
 		const watcher = watch(this.#stylesDir, {
 			ignoreInitial: true,
 			depth: 0,
+			awaitWriteFinish: {
+				stabilityThreshold: this.#debounceMs,
+				pollInterval: Math.max(10, this.#debounceMs / 2),
+			},
 		});
 		this.#watcher = watcher;
 		watcher.on("add", (path) => this.#schedule(path));
@@ -114,6 +120,7 @@ export class StylesheetWatcher {
 		await Promise.allSettled(this.#pending.values());
 		this.#pending.clear();
 		this.#expected.clear();
+		this.#emptyRetries.clear();
 	}
 
 	/**
@@ -130,6 +137,19 @@ export class StylesheetWatcher {
 	 * Restart the debounce timer for one changed path.
 	 */
 	#schedule(path: string): void {
+		if (this.#stopped) {
+			return;
+		}
+		// A fresh filesystem event starts a new settle chain, so it earns a
+		// fresh empty-read retry. The internal retry below bypasses this.
+		this.#emptyRetries.delete(path);
+		this.#scheduleSettle(path);
+	}
+
+	/**
+	 * Restart the debounce timer without resetting empty-read retry state.
+	 */
+	#scheduleSettle(path: string): void {
 		if (this.#stopped) {
 			return;
 		}
@@ -175,6 +195,7 @@ export class StylesheetWatcher {
 		}
 
 		if (content === undefined) {
+			this.#emptyRetries.delete(path);
 			if (expected === null) {
 				return;
 			}
@@ -187,6 +208,9 @@ export class StylesheetWatcher {
 			return;
 		}
 
+		if (content !== "") {
+			this.#emptyRetries.delete(path);
+		}
 		if (expected !== undefined && expected === content) {
 			return;
 		}
@@ -194,6 +218,20 @@ export class StylesheetWatcher {
 			return;
 		}
 		if (content === rule.css) {
+			return;
+		}
+		if (content === "") {
+			// An empty settled read means a write is likely still in progress
+			// (e.g. an in-place save caught between truncate and write), since
+			// size stability alone cannot prove the writer finished. Reschedule
+			// once; a second empty read drops the event without reporting, so
+			// empty content never becomes a rule update.
+			if (this.#emptyRetries.has(path)) {
+				this.#emptyRetries.delete(path);
+				return;
+			}
+			this.#emptyRetries.add(path);
+			this.#scheduleSettle(path);
 			return;
 		}
 

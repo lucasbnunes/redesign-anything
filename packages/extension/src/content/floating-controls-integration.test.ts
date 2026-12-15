@@ -315,6 +315,10 @@ describe("floating control pause integration", () => {
 		const { handle, ui, fixture } = startHarness();
 
 		await vi.waitFor(() => {
+			expect(buttonByName("Expand redesign control")).toBeDefined();
+		});
+		buttonByName("Expand redesign control").click();
+		await vi.waitFor(() => {
 			expect(buttonByName("Pause redesign")).toBeDefined();
 		});
 		expect(ownedStyles()).toHaveLength(1);

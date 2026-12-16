@@ -7,8 +7,6 @@ import zip from "vite-plugin-zip-pack";
 import manifest from "./manifest.config.js";
 import pkg from "./package.json" with { type: "json" };
 
-const packageName = pkg.name.split("/").pop() ?? pkg.name;
-
 export default defineConfig({
 	resolve: {
 		alias: {
@@ -21,7 +19,7 @@ export default defineConfig({
 		crx({ manifest }),
 		zip({
 			outDir: "release",
-			outFileName: `crx-${packageName}-${pkg.version}.zip`,
+			outFileName: `redesign-anything-chrome-extension-${pkg.version}.zip`,
 		}),
 	],
 	server: {

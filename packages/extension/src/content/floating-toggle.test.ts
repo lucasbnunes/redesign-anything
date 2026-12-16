@@ -1,5 +1,9 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import iconLogo from "../../public/icons/icon.svg";
+import iconLogoRaw from "../../public/icons/icon.svg?raw";
+import iconCoreLogo from "../../public/icons/icon-core.svg";
+import iconCoreLogoRaw from "../../public/icons/icon-core.svg?raw";
 import {
 	failureResponse,
 	type RecordingBridge,
@@ -149,6 +153,22 @@ async function update(
 	});
 }
 
+async function expandControl(shadow: ShadowRoot): Promise<void> {
+	await activate(buttonByName(shadow, "Expand redesign control"));
+}
+
+function pillLogo(shadow: ShadowRoot): HTMLImageElement {
+	const logo = shadow.querySelector<HTMLImageElement>(".pill img.pill-logo");
+	if (logo === null) {
+		throw new Error("expected the minimized pill logo");
+	}
+	return logo;
+}
+
+function pillLogoSrc(shadow: ShadowRoot): string | null {
+	return pillLogo(shadow).getAttribute("src");
+}
+
 async function pointer(
 	shadow: ShadowRoot,
 	type: "pointerdown" | "pointermove" | "pointerup",
@@ -282,6 +302,7 @@ describe("floating toggle pause action", () => {
 				}),
 		);
 		const { shadow } = await mount({ origin, bridge });
+		await expandControl(shadow);
 
 		const action = buttonByName(shadow, "Pause redesign");
 		await act(async () => {
@@ -308,6 +329,7 @@ describe("floating toggle pause action", () => {
 
 	it("follows the authoritative paused state fed by the lifecycle manager", async () => {
 		const { shadow, handle } = await mount({ paused: false });
+		await expandControl(shadow);
 		const action = buttonByName(shadow, "Pause redesign");
 
 		await activate(action);
@@ -329,6 +351,7 @@ describe("floating toggle pause action", () => {
 			failureResponse("STORAGE_WRITE_FAILED", "The write failed"),
 		);
 		const { shadow, handle } = await mount({ bridge });
+		await expandControl(shadow);
 
 		await activate(buttonByName(shadow, "Pause redesign"));
 
@@ -347,6 +370,7 @@ describe("floating toggle pause action", () => {
 describe("floating toggle dragging", () => {
 	it("snaps to every nearest corner and never activates pause", async () => {
 		const { shadow, handle, bridge } = await mount();
+		await expandControl(shadow);
 
 		expect(handle.host.getAttribute("data-corner")).toBe("bottom-right");
 		expect(hostStyle(handle, "left")).toBe("984px");
@@ -378,6 +402,7 @@ describe("floating toggle dragging", () => {
 	it("clamps inside a small viewport and follows resize", async () => {
 		setViewport(180, 120);
 		const { shadow, handle } = await mount();
+		await expandControl(shadow);
 
 		expect(hostStyle(handle, "left")).toBe("164px");
 		expect(hostStyle(handle, "top")).toBe("104px");
@@ -407,6 +432,7 @@ describe("floating toggle dragging", () => {
 
 	it("distinguishes a small press from a completed drag", async () => {
 		const { shadow, bridge } = await mount();
+		await expandControl(shadow);
 		const action = buttonByName(shadow, "Pause redesign");
 
 		await pointer(shadow, "pointerdown", 400, 400);
@@ -431,6 +457,7 @@ describe("floating toggle dragging", () => {
 
 	it("keeps buttons keyboard operable", async () => {
 		const { shadow, bridge } = await mount();
+		await expandControl(shadow);
 		const action = buttonByName(shadow, "Pause redesign");
 
 		expect(action.tagName).toBe("BUTTON");
@@ -463,6 +490,7 @@ describe("floating toggle dragging", () => {
 describe("floating toggle snap preview", () => {
 	it("marks the target corner and moves it when the drag crosses a midline", async () => {
 		const { shadow, handle } = await mount();
+		await expandControl(shadow);
 
 		expect(handle.host.hasAttribute("data-snap-corner")).toBe(false);
 
@@ -479,6 +507,7 @@ describe("floating toggle snap preview", () => {
 
 	it("shows a non-interactive ghost at the landing corner while dragging", async () => {
 		const { shadow, handle } = await mount();
+		await expandControl(shadow);
 
 		expect(shadow.querySelector(".ghost")).toBeNull();
 
@@ -552,9 +581,122 @@ describe("floating toggle snap preview", () => {
 	});
 });
 
+describe("floating toggle minimized default", () => {
+	it("starts minimized on a fresh mount", async () => {
+		const { shadow, handle } = await mount();
+
+		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
+		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+		expect(shadow.querySelector(".action")).toBeNull();
+		expect(shadow.querySelector('[aria-label="Pause redesign"]')).toBeNull();
+		expect(
+			Array.from(shadow.querySelectorAll("button")).some(
+				(candidate) =>
+					candidate.textContent?.trim() === "Pause redesign" ||
+					candidate.textContent?.trim() === "Resume redesign",
+			),
+		).toBe(false);
+	});
+
+	it("preserves the minimized presentation across an authoritative paused refresh without storage writes", async () => {
+		const { shadow, handle, bridge } = await mount({ paused: false });
+
+		await update(handle, true);
+
+		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
+		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+		expect(shadow.querySelector(".action")).toBeNull();
+		expect(bridge.calls).toHaveLength(0);
+		expect(window.localStorage.length).toBe(0);
+	});
+});
+
+describe("floating toggle minimized logo", () => {
+	it("shows the full logo and no indicator dot when minimized and active", async () => {
+		const { shadow } = await mount({ paused: false });
+
+		expect(pillLogoSrc(shadow)).toBe(iconLogo);
+		expect(iconLogoRaw).toContain('viewBox="12.86 9.98 99.26 99.26"');
+		expect(iconLogoRaw).toContain('fill="#FF7A66"');
+		expect(iconLogoRaw).toContain('fill="#A98BEF"');
+		expect(pillLogo(shadow).getAttribute("draggable")).toBe("false");
+		expect(shadow.querySelector(".pill .indicator")).toBeNull();
+		expect(shadow.querySelector(".indicator")).toBeNull();
+	});
+
+	it("shows only the lavender core and no indicator dot when minimized and paused", async () => {
+		const { shadow } = await mount({ paused: true });
+
+		expect(pillLogoSrc(shadow)).toBe(iconCoreLogo);
+		expect(pillLogoSrc(shadow)).not.toBe(iconLogo);
+		// Same 99.26 canvas size as the full icon, with the core centered in
+		// it and no coral silhouette.
+		expect(iconCoreLogoRaw).toContain('viewBox="0 0 99.26 99.26"');
+		expect(iconCoreLogoRaw).toContain('fill="#A98BEF"');
+		expect(iconCoreLogoRaw).not.toContain("#FF7A66");
+		expect(shadow.querySelector(".pill .indicator")).toBeNull();
+		expect(shadow.querySelector(".indicator")).toBeNull();
+	});
+
+	it("swaps the minimized logo variant on a paused-state update without expanding", async () => {
+		const { shadow, handle } = await mount({ paused: false });
+		expect(pillLogoSrc(shadow)).toBe(iconLogo);
+
+		await update(handle, true);
+
+		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
+		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+		expect(pillLogoSrc(shadow)).toBe(iconCoreLogo);
+
+		await update(handle, false);
+
+		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
+		expect(pillLogoSrc(shadow)).toBe(iconLogo);
+	});
+
+	it("keeps the indicator dot, and no pill logo, in the expanded control in both pause states", async () => {
+		const { shadow, handle } = await mount({ paused: false });
+		await expandControl(shadow);
+
+		expect(shadow.querySelector(".surface .indicator")).not.toBeNull();
+		expect(shadow.querySelector(".pill-logo")).toBeNull();
+		expect(buttonByName(shadow, "Pause redesign")).toBeDefined();
+
+		await update(handle, true);
+
+		expect(shadow.querySelector(".surface .indicator")).not.toBeNull();
+		expect(shadow.querySelector(".pill-logo")).toBeNull();
+		expect(buttonByName(shadow, "Resume redesign")).toBeDefined();
+	});
+
+	it("sizes the pill logo and leaves the expanded indicator rules unchanged in the stylesheet", async () => {
+		const { shadow } = await mount();
+		const css = shadow.querySelector("style")?.textContent ?? "";
+
+		expect(css).not.toContain(".pill .indicator");
+		expect(css).toMatch(
+			/\.pill \.pill-logo\s*\{[^}]*width:\s*24px[^}]*height:\s*24px/,
+		);
+		expect(css).toMatch(/^\.indicator\s*\{/m);
+		expect(css).toContain('.surface[data-paused="true"] .indicator');
+		expect(css).toContain("--floating-toggle-accent: var(--indicator-active)");
+		expect(css).toContain("--floating-toggle-paused: var(--indicator-paused)");
+		expect(css).toContain(".surface--collapsed");
+	});
+});
+
 describe("floating toggle collapse", () => {
 	it("keeps collapse state in memory without storage writes", async () => {
 		const { shadow, handle, bridge } = await mount();
+
+		// The control starts collapsed; expanding is the first transition.
+		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
+		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+
+		await expandControl(shadow);
+
+		expect(handle.host.getAttribute("data-collapsed")).toBe("false");
+		expect(buttonByName(shadow, "Pause redesign")).toBeDefined();
 
 		await activate(buttonByName(shadow, "Collapse redesign control"));
 

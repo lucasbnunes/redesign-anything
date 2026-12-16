@@ -20,6 +20,8 @@ import {
 	useState,
 } from "react";
 import { createRoot } from "react-dom/client";
+import iconLogo from "../../../public/icons/icon.svg";
+import iconCoreLogo from "../../../public/icons/icon-core.svg";
 import {
 	applyThemeToElement,
 	readColorScheme,
@@ -133,7 +135,7 @@ export function FloatingToggle({
 	paused,
 	bridge,
 }: FloatingToggleProps) {
-	const [collapsed, setCollapsed] = useState(false);
+	const [collapsed, setCollapsed] = useState(true);
 	const [corner, setCorner] = useState<Corner>("bottom-right");
 	const [size, setSize] = useState<Size>({ width: 0, height: 0 });
 	const [pending, setPending] = useState(false);
@@ -411,7 +413,13 @@ export function FloatingToggle({
 							setCollapsed(false);
 						}}
 					>
-						<span className="indicator" aria-hidden="true" />
+						<img
+							className="pill-logo"
+							src={paused ? iconCoreLogo : iconLogo}
+							alt=""
+							aria-hidden="true"
+							draggable={false}
+						/>
 					</button>
 				) : (
 					<>

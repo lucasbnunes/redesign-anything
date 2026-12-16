@@ -27,7 +27,7 @@ See proposal.md - Why for the CI failure and the TOCTOU gap. Current state that 
 
 ### 1. Pre-write stylesheet notification in storage
 
-`RuleStorage` gains a second listener channel, invoked inside `#commit` immediately **before** the rename loop begins, carrying the planned stylesheet effects with the same shape as `CommittedStyleheet` (`{ ruleId, path, css }`, `css: null` for planned removals). Surface: a `subscribeStylesheetPlans(listener)` registration - naming to match the existing `subscribe`/`onCommitted` conventions.
+`RuleStorage` gains a second listener channel, invoked inside `#commit` immediately **before** the rename loop begins, carrying the planned stylesheet effects with the same shape as `CommittedStylesheet` (`{ ruleId, path, css }`, `css: null` for planned removals). Surface: a `subscribeStylesheetPlans(listener)` registration - naming to match the existing `subscribe`/`onCommitted` conventions.
 
 Why before the rename loop rather than after each stylesheet rename: the map write is synchronous, so firing before any rename guarantees the mark exists with zero observable gap; firing between renames still leaves a (microsecond) window and depends on the loop not being interrupted. The mark content (`planned css`) is fully known before any I/O.
 
@@ -69,4 +69,4 @@ The existing failing test (`watcher.test.ts:148`) keeps its bare spy and its 300
 
 ## Migration Plan
 
-No on-disk format, API, RPC, or protocol changes. Deploy and rollback are a normal server release/revert. The pre-write listener is additive; if it is absent (older callers), behavior degrades to today's post-commit marking.
+No on-disk format, API, RPC, or protocol changes. Deploy and rollback are a normal server release/revert. The pre-write listener is additive at the storage layer; callers that do not subscribe to it receive no expected-write marks, while the post-commit `subscribe`/`onCommitted` channel remains durability-only.

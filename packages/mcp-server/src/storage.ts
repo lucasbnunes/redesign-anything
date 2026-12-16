@@ -398,13 +398,31 @@ export class RuleStorage {
 	 * Intended for caller-driven repair (for example restoring a stylesheet
 	 * that a user deleted) and for later synchronization code. Rule
 	 * mutations must use {@link applyMutation} instead.
+	 *
+	 * The write is announced through the pre-write stylesheet channel before
+	 * it becomes observable, and a failed write reports the restored disk
+	 * state, so internal repair writes are suppressed by construction.
 	 */
 	async writeStylesheet(ruleId: string, css: string): Promise<void> {
 		await this.#enqueue(async () => {
-			await this.#writeFileAtomic(
-				this.stylesheetPath(ruleId),
-				normalizeCssNewlines(css),
-			);
+			const path = this.stylesheetPath(ruleId);
+			const content = normalizeCssNewlines(css);
+			const previous = (await this.#readText(path)) ?? null;
+			const planned: CommittedStylesheet = {
+				ruleId,
+				path,
+				css: content,
+			};
+			await this.#notifyStylesheetPlans([planned]);
+			try {
+				await this.#writeFileAtomic(path, content);
+			} catch (error) {
+				await this.#notifyRestoredStylesheets(
+					[planned],
+					new Map([[path, previous]]),
+				);
+				throw error;
+			}
 		});
 	}
 

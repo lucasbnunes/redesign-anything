@@ -1,0 +1,42 @@
+{
+	"$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+	"release-type": "node",
+	"include-component-in-tag": false,
+	"include-v-in-tag": true,
+	"packages": {
+		".": {
+			"extra-files": [
+				{
+					"type": "json",
+					"path": "packages/extension/package.json",
+					"jsonpath": "$.version"
+				},
+				{
+					"type": "json",
+					"path": "packages/mcp-server/package.json",
+					"jsonpath": "$.version"
+				},
+				{
+					"type": "json",
+					"path": "packages/shared/package.json",
+					"jsonpath": "$.version"
+				},
+				{
+					"type": "json",
+					"path": "package-lock.json",
+					"jsonpath": "$['packages']['packages/extension']['version']"
+				},
+				{
+					"type": "json",
+					"path": "package-lock.json",
+					"jsonpath": "$['packages']['packages/mcp-server']['version']"
+				},
+				{
+					"type": "json",
+					"path": "package-lock.json",
+					"jsonpath": "$['packages']['packages/shared']['version']"
+				}
+			]
+		}
+	}
+}

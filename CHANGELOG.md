@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/lucasbnunes/redesign-anything/compare/v0.2.1...v0.2.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **mcp-server:** register internal stylesheet writes before they hit disk ([#14](https://github.com/lucasbnunes/redesign-anything/issues/14)) ([e799128](https://github.com/lucasbnunes/redesign-anything/commit/e7991287b31eb6fa6c5ab9cf1465e03b9bb0a62b))
+
 ## [0.2.1](https://github.com/lucasbnunes/redesign-anything/compare/v0.2.0...v0.2.1) (2026-12-16)
 
 

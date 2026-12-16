@@ -54,16 +54,26 @@ export const nodeFileSystem: RuleStorageFileSystem = {
 };
 
 /**
- * One stylesheet file that a committed mutation created, changed, or removed.
+ * One stylesheet file that a mutation plans or commits to create, change, or
+ * remove.
  *
- * `css` is `null` when the stylesheet no longer exists, for example after a
- * tombstone commit.
+ * `css` is `null` when the stylesheet does not exist (or will not exist), for
+ * example after a tombstone commit.
  */
 export interface CommittedStylesheet {
 	ruleId: string;
 	path: string;
 	css: string | null;
 }
+
+/**
+ * A callback invoked with planned stylesheet effects before a write becomes
+ * observable on disk, and again with the restored state when a write that had
+ * been announced fails and rolls back.
+ */
+export type StylesheetPlanListener = (
+	stylesheets: readonly CommittedStylesheet[],
+) => void | Promise<void>;
 
 /**
  * The durable result of one successfully committed mutation.
@@ -118,6 +128,8 @@ export interface RuleStorageOptions {
 	maxRevisions?: number;
 	/** Listener invoked after every successful mutation. */
 	onCommitted?: RuleChangeListener;
+	/** Listener invoked with planned stylesheet writes before they hit disk. */
+	onPlannedStylesheets?: StylesheetPlanListener;
 }
 
 interface PlannedChange {
@@ -222,6 +234,7 @@ export class RuleStorage {
 	readonly #maxRevisions: number;
 	readonly #rules = new Map<string, StyleRule>();
 	readonly #listeners = new Set<RuleChangeListener>();
+	readonly #stylesheetPlanListeners = new Set<StylesheetPlanListener>();
 	#queue: Promise<void> = Promise.resolve();
 
 	private constructor(
@@ -235,6 +248,9 @@ export class RuleStorage {
 		this.#maxRevisions = options.maxRevisions ?? MAX_RULE_REVISIONS;
 		if (options.onCommitted !== undefined) {
 			this.#listeners.add(options.onCommitted);
+		}
+		if (options.onPlannedStylesheets !== undefined) {
+			this.#stylesheetPlanListeners.add(options.onPlannedStylesheets);
 		}
 	}
 
@@ -307,6 +323,20 @@ export class RuleStorage {
 	}
 
 	/**
+	 * Register a pre-write stylesheet listener. Returns an unsubscribe
+	 * function.
+	 *
+	 * The listener receives the planned stylesheet effects before the commit
+	 * renames them into place.
+	 */
+	subscribeStylesheetPlans(listener: StylesheetPlanListener): () => void {
+		this.#stylesheetPlanListeners.add(listener);
+		return () => {
+			this.#stylesheetPlanListeners.delete(listener);
+		};
+	}
+
+	/**
 	 * Atomically apply one mutation through the single-writer queue.
 	 *
 	 * The returned success payload is already durable. On failure, memory and
@@ -339,7 +369,7 @@ export class RuleStorage {
 				return { ok: true, changes: { changed: [], stylesheets: [] } };
 			}
 
-			const commit = await this.#commit(plan.files, next);
+			const commit = await this.#commit(plan.files, plan.stylesheets, next);
 			if (!commit.ok) {
 				return commit;
 			}
@@ -784,6 +814,7 @@ export class RuleStorage {
 	 */
 	async #commit(
 		changes: readonly PlannedChange[],
+		stylesheets: readonly CommittedStylesheet[],
 		next: Map<string, StyleRule>,
 	): Promise<{ ok: true } | { ok: false; error: Error }> {
 		const backups = new Map<string, string | null>();
@@ -811,6 +842,10 @@ export class RuleStorage {
 		} catch (error) {
 			await this.#removeTemps(staged);
 			return { ok: false, error: toError(error) };
+		}
+
+		if (stylesheets.length > 0) {
+			await this.#notifyStylesheetPlans(stylesheets);
 		}
 
 		const committed: PlannedChange[] = [];
@@ -883,6 +918,21 @@ export class RuleStorage {
 				await listener(changes);
 			} catch {
 				// A listener failure cannot roll back an already committed write.
+			}
+		}
+	}
+
+	/**
+	 * Notify pre-write stylesheet listeners sequentially, isolating failures.
+	 */
+	async #notifyStylesheetPlans(
+		stylesheets: readonly CommittedStylesheet[],
+	): Promise<void> {
+		for (const listener of this.#stylesheetPlanListeners) {
+			try {
+				await listener(stylesheets);
+			} catch {
+				// Suppression marking must never block or fail a write.
 			}
 		}
 	}

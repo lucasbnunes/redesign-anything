@@ -1,7 +1,7 @@
 {
 	"name": "redesign-anything-extension",
 	"type": "module",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"description": "Redesign Anything monorepo: Chrome MV3 extension and MCP server.",
 	"workspaces": [

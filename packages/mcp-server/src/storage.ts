@@ -327,7 +327,9 @@ export class RuleStorage {
 	 * function.
 	 *
 	 * The listener receives the planned stylesheet effects before the commit
-	 * renames them into place.
+	 * renames them into place. If the commit fails after that notification,
+	 * the same listener receives the actual restored stylesheet state so an
+	 * expectation cannot outlive the failed write.
 	 */
 	subscribeStylesheetPlans(listener: StylesheetPlanListener): () => void {
 		this.#stylesheetPlanListeners.add(listener);
@@ -864,6 +866,9 @@ export class RuleStorage {
 		} catch (error) {
 			await this.#removeTemps(staged);
 			await this.#restore(committed, backups);
+			if (stylesheets.length > 0) {
+				await this.#notifyRestoredStylesheets(stylesheets, backups);
+			}
 			return { ok: false, error: toError(error) };
 		}
 
@@ -873,6 +878,33 @@ export class RuleStorage {
 		}
 
 		return { ok: true };
+	}
+
+	/**
+	 * Report the post-rollback disk state for every previously announced
+	 * stylesheet effect.
+	 */
+	async #notifyRestoredStylesheets(
+		stylesheets: readonly CommittedStylesheet[],
+		backups: ReadonlyMap<string, string | null>,
+	): Promise<void> {
+		const restored: CommittedStylesheet[] = [];
+		for (const stylesheet of stylesheets) {
+			let css: string | null;
+			try {
+				css = (await this.#readText(stylesheet.path)) ?? null;
+			} catch {
+				// The target could not be read back; fall back to the pre-write
+				// backup so the planned content is not left expected.
+				css = backups.get(stylesheet.path) ?? null;
+			}
+			restored.push({
+				ruleId: stylesheet.ruleId,
+				path: stylesheet.path,
+				css,
+			});
+		}
+		await this.#notifyStylesheetPlans(restored);
 	}
 
 	/**

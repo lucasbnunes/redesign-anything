@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/lucasbnunes/redesign-anything/compare/v0.2.0...v0.2.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **extension:** rename release zip to redesign-anything-chrome-extension ([#12](https://github.com/lucasbnunes/redesign-anything/issues/12)) ([b00f9ff](https://github.com/lucasbnunes/redesign-anything/commit/b00f9ff60adbd81d766d5e0db16578955fffb7c0))
+
 ## [0.2.0](https://github.com/lucasbnunes/redesign-anything/compare/v0.1.0...v0.2.0) (2026-12-16)
 
 

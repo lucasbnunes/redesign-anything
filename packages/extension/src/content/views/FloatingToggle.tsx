@@ -20,6 +20,8 @@ import {
 	useState,
 } from "react";
 import { createRoot } from "react-dom/client";
+import iconLogo from "../../../public/icons/icon.svg";
+import iconCoreLogo from "../../../public/icons/icon-core.svg";
 import {
 	applyThemeToElement,
 	readColorScheme,
@@ -41,8 +43,6 @@ import {
 	type Size,
 } from "./floating-toggle-position";
 import { FLOATING_TOGGLE_STYLES } from "./floating-toggle-styles";
-import iconCoreLogo from "../../../public/icons/icon-core.svg";
-import iconLogo from "../../../public/icons/icon.svg";
 
 /** Movement in pixels that turns a pointer press into a drag. */
 export const DRAG_ACTIVATION_THRESHOLD_PX = 4;

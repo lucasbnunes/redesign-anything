@@ -5,6 +5,7 @@ import { MAX_RULE_REVISIONS, StyleRuleSchema } from "@redesign-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withCssRevision } from "../src/revisions.js";
 import type {
+	CommittedStylesheet,
 	RuleStorageFileSystem,
 	RuleStorageOptions,
 } from "../src/storage.js";
@@ -119,6 +120,118 @@ describe("RuleStorage commits", () => {
 		expect(await readdir(join(dataDir, "styles"))).toEqual([
 			`${encodeRuleId(rule.id)}.css`,
 		]);
+	});
+
+	it("announces planned stylesheet effects before the new content reaches disk", async () => {
+		const dataDir = await temporaryDataDir();
+		const storage = await openStorage(dataDir);
+		const rule = createTestRule();
+		await commitRule(storage, rule);
+
+		const announcements: Array<{
+			stylesheets: CommittedStylesheet[];
+			disk: string | undefined;
+		}> = [];
+		storage.subscribeStylesheetPlans(async (stylesheets) => {
+			announcements.push({
+				stylesheets: stylesheets.map((stylesheet) => ({ ...stylesheet })),
+				disk: await storage.readStylesheet(rule.id),
+			});
+		});
+
+		await commitCss(storage, rule.id, "body { color: blue; }", 2_000);
+
+		expect(announcements).toHaveLength(1);
+		expect(announcements[0]?.stylesheets).toEqual([
+			{
+				ruleId: rule.id,
+				path: storage.stylesheetPath(rule.id),
+				css: "body { color: blue; }",
+			},
+		]);
+		expect(announcements[0]?.disk).toBe("body { color: red; }");
+		expect(await storage.readStylesheet(rule.id)).toBe("body { color: blue; }");
+	});
+
+	it("announces planned removals with a null css value", async () => {
+		const storage = await openStorage(await temporaryDataDir());
+		const rule = createTestRule();
+		await commitRule(storage, rule);
+		const announcements: CommittedStylesheet[][] = [];
+		storage.subscribeStylesheetPlans((stylesheets) => {
+			announcements.push(stylesheets.map((stylesheet) => ({ ...stylesheet })));
+		});
+
+		const result = await storage.applyMutation((rules) => {
+			const current = rules.get(rule.id);
+			if (current === undefined) {
+				throw new Error("missing rule");
+			}
+			const next = new Map(rules);
+			next.set(rule.id, {
+				...current,
+				version: 2,
+				updatedAt: 3_000,
+				deletedAt: 3_000,
+			});
+			return next;
+		});
+
+		expect(result.ok).toBe(true);
+		expect(announcements).toEqual([
+			[
+				{
+					ruleId: rule.id,
+					path: storage.stylesheetPath(rule.id),
+					css: null,
+				},
+			],
+		]);
+	});
+
+	it("isolates pre-write listener failures from the commit", async () => {
+		const storage = await openStorage(await temporaryDataDir());
+		const rule = createTestRule();
+		await commitRule(storage, rule);
+		storage.subscribeStylesheetPlans(() => {
+			throw new Error("listener failure");
+		});
+		const observed = vi.fn();
+		storage.subscribeStylesheetPlans(observed);
+
+		await commitCss(storage, rule.id, "body { color: blue; }", 2_000);
+
+		expect(observed).toHaveBeenCalledTimes(1);
+		expect(await storage.readStylesheet(rule.id)).toBe("body { color: blue; }");
+	});
+
+	it("announces repair writes through the pre-write stylesheet channel", async () => {
+		const storage = await openStorage(await temporaryDataDir());
+		const rule = createTestRule();
+		await commitRule(storage, rule);
+		const announcements: Array<{
+			stylesheets: CommittedStylesheet[];
+			disk: string | undefined;
+		}> = [];
+		storage.subscribeStylesheetPlans(async (stylesheets) => {
+			announcements.push({
+				stylesheets: stylesheets.map((stylesheet) => ({ ...stylesheet })),
+				disk: await storage.readStylesheet(rule.id),
+			});
+		});
+
+		await storage.writeStylesheet(rule.id, "body { color: teal; }");
+
+		expect(announcements).toHaveLength(1);
+		expect(announcements[0]?.stylesheets).toEqual([
+			{
+				ruleId: rule.id,
+				path: storage.stylesheetPath(rule.id),
+				css: "body { color: teal; }",
+			},
+		]);
+		expect(announcements[0]?.disk).toBe("body { color: red; }");
+		expect(await storage.readStylesheet(rule.id)).toBe("body { color: teal; }");
 	});
 
 	it("reloads active, disabled, and deleted state after a restart", async () => {
@@ -392,6 +505,106 @@ describe("RuleStorage failure handling", () => {
 				name.endsWith(".tmp"),
 			),
 		).toEqual([]);
+	});
+
+	it("reports the restored stylesheet state when a commit fails after announcing plans", async () => {
+		const dataDir = await temporaryDataDir();
+		let failIndex = false;
+		const fileSystem: RuleStorageFileSystem = {
+			...nodeFileSystem,
+			rename: async (from, to) => {
+				if (failIndex && to.endsWith("rules.json")) {
+					throw new Error("injected index rename failure");
+				}
+				await nodeFileSystem.rename(from, to);
+			},
+		};
+		const storage = await openStorage(dataDir, { fileSystem });
+		const rule = createTestRule();
+		await commitRule(storage, rule);
+		const announcements: CommittedStylesheet[][] = [];
+		storage.subscribeStylesheetPlans((stylesheets) => {
+			announcements.push(stylesheets.map((stylesheet) => ({ ...stylesheet })));
+		});
+
+		failIndex = true;
+		const result = await storage.applyMutation((rules) => {
+			const current = rules.get(rule.id);
+			if (current === undefined) {
+				throw new Error("missing rule");
+			}
+			const next = new Map(rules);
+			next.set(
+				rule.id,
+				withCssRevision(current, "body { color: green; }", { now: 9_000 }),
+			);
+			return next;
+		});
+
+		expect(result.ok).toBe(false);
+		expect(announcements).toEqual([
+			[
+				{
+					ruleId: rule.id,
+					path: storage.stylesheetPath(rule.id),
+					css: "body { color: green; }",
+				},
+			],
+			[
+				{
+					ruleId: rule.id,
+					path: storage.stylesheetPath(rule.id),
+					css: "body { color: red; }",
+				},
+			],
+		]);
+		expect(await storage.readStylesheet(rule.id)).toBe("body { color: red; }");
+	});
+
+	it("reports a null correction when rollback removes a newly announced stylesheet", async () => {
+		const dataDir = await temporaryDataDir();
+		let failIndex = false;
+		const fileSystem: RuleStorageFileSystem = {
+			...nodeFileSystem,
+			rename: async (from, to) => {
+				if (failIndex && to.endsWith("rules.json")) {
+					throw new Error("injected index rename failure");
+				}
+				await nodeFileSystem.rename(from, to);
+			},
+		};
+		const storage = await openStorage(dataDir, { fileSystem });
+		const announcements: CommittedStylesheet[][] = [];
+		storage.subscribeStylesheetPlans((stylesheets) => {
+			announcements.push(stylesheets.map((stylesheet) => ({ ...stylesheet })));
+		});
+
+		failIndex = true;
+		const rule = createTestRule();
+		const result = await storage.applyMutation((rules) => {
+			const next = new Map(rules);
+			next.set(rule.id, rule);
+			return next;
+		});
+
+		expect(result.ok).toBe(false);
+		expect(announcements).toEqual([
+			[
+				{
+					ruleId: rule.id,
+					path: storage.stylesheetPath(rule.id),
+					css: rule.css,
+				},
+			],
+			[
+				{
+					ruleId: rule.id,
+					path: storage.stylesheetPath(rule.id),
+					css: null,
+				},
+			],
+		]);
+		expect(await storage.readStylesheet(rule.id)).toBeUndefined();
 	});
 
 	it("returns an error and keeps memory when staging a stylesheet write fails", async () => {

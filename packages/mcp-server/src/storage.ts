@@ -110,7 +110,9 @@ export type RuleMutator = (
 /**
  * The outcome of {@link RuleStorage.applyMutation}.
  *
- * A failed result means no memory or disk state changed and no listener ran.
+ * A failed result means no memory or disk state changed and no post-commit
+ * listener ran. Pre-write stylesheet listeners announced before the failure
+ * receive a correction with the restored disk state.
  */
 export type RuleCommitResult =
 	| { ok: true; changes: CommittedRuleChanges }
@@ -128,8 +130,6 @@ export interface RuleStorageOptions {
 	maxRevisions?: number;
 	/** Listener invoked after every successful mutation. */
 	onCommitted?: RuleChangeListener;
-	/** Listener invoked with planned stylesheet writes before they hit disk. */
-	onPlannedStylesheets?: StylesheetPlanListener;
 }
 
 interface PlannedChange {
@@ -223,7 +223,7 @@ function serializeRule(rule: StyleRule): string {
  * temporary files beside their destinations, commit with renames (the index
  * last), and roll back every already-committed file if a required operation
  * fails. Memory changes only after the whole commit succeeds, so a failed
- * mutation can never be observed by a listener.
+ * mutation is never reported to post-commit listeners.
  */
 export class RuleStorage {
 	readonly dataDir: string;
@@ -248,9 +248,6 @@ export class RuleStorage {
 		this.#maxRevisions = options.maxRevisions ?? MAX_RULE_REVISIONS;
 		if (options.onCommitted !== undefined) {
 			this.#listeners.add(options.onCommitted);
-		}
-		if (options.onPlannedStylesheets !== undefined) {
-			this.#stylesheetPlanListeners.add(options.onPlannedStylesheets);
 		}
 	}
 
@@ -342,7 +339,9 @@ export class RuleStorage {
 	 * Atomically apply one mutation through the single-writer queue.
 	 *
 	 * The returned success payload is already durable. On failure, memory and
-	 * every touched file match the last committed state and no listener ran.
+	 * every touched file match the last committed state and no post-commit
+	 * listener ran; announced stylesheet plans are corrected to the restored
+	 * state.
 	 */
 	applyMutation(mutator: RuleMutator): Promise<RuleCommitResult> {
 		return this.#enqueue(async () => {

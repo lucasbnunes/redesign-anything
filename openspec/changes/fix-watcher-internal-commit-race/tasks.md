@@ -17,7 +17,7 @@
 - [x] 3.2 Switch the suppression subscriptions in `watcher.test.ts` ("suppresses internal storage commits and still reports later external edits", "commits a genuine edit as exactly one version and one broadcast") to the pre-write channel, and verify both pass with their existing timing budgets
 - [x] 3.3 Add the deterministic race regression test: a delayed `fileSystem` adapter (rename of history/index targets stalls past the stylesheet settle) drives an internal CSS-changing commit mid-commit-window; assert `onExternalEdit` is not called for the internal write and the final committed state is correct — this is the repro shape of the CI failure
 - [x] 3.4 Make the one-version test's `onExternalEdit` mutator skip when the edit CSS equals the current rule's CSS (mirroring `RuleService.applyExternalEdit`), and verify the test still commits the genuine external edit as exactly one version and one broadcast
-- [x] 3.5 Switch the `cli.test.ts` "wires committed writes so the watcher creates no extra revision" suppression wiring to the pre-write channel, and verify the test passes: `npx vitest run --project mcp-server cli`
+- [x] 3.5 Verify the `cli.test.ts` "wires committed writes so the watcher creates no extra revision" test still passes through the production `openLeaderResources` wiring (the test needs no subscription change): `npx vitest run --project mcp-server cli`
 
 ## 4. Integration verification
 

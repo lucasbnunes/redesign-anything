@@ -30,5 +30,5 @@ _None._
 - `packages/mcp-server/src/storage.ts` — pre-write stylesheet notification in the commit path, plus a correction notification on post-pre-write commit failure.
 - `packages/mcp-server/src/leader.ts` — suppression subscription moves from the post-commit listener to the pre-write listener.
 - `packages/mcp-server/test/watcher.test.ts` — suppression tests move to the pre-write notification; new deterministic race regression test; identical-CSS guard in the one-version test's mutator.
-- `packages/mcp-server/test/cli.test.ts` — the "wires committed writes so the watcher creates no extra revision" test switches its suppression wiring to the pre-write notification.
+- `packages/mcp-server/test/cli.test.ts` — unchanged: the "wires committed writes so the watcher creates no extra revision" test relies on the production `openLeaderResources` wiring rather than its own suppression subscription.
 - Production behavior for users is unchanged: external edits still commit after the 200 ms debounce; internal writes still create no extra revision. The change closes a rare race where a spurious watcher callback could reach `RuleService.applyExternalEdit` as a no-op mutation.

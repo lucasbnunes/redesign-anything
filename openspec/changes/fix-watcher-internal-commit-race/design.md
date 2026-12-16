@@ -27,7 +27,7 @@ See proposal.md - Why for the CI failure and the TOCTOU gap. Current state that 
 
 ### 1. Pre-write stylesheet notification in storage
 
-`RuleStorage` gains a second listener channel, invoked inside `#commit` immediately **before** the rename loop begins, carrying the planned stylesheet effects with the same shape as `CommittedStyleheet` (`{ ruleId, path, css }`, `css: null` for planned removals). Suggested surface: a `subscribeStylesheetPlans(listener)` registration (or `onPlannedStylesheets` option) - naming to match the existing `subscribe`/`onCommitted` conventions during implementation.
+`RuleStorage` gains a second listener channel, invoked inside `#commit` immediately **before** the rename loop begins, carrying the planned stylesheet effects with the same shape as `CommittedStyleheet` (`{ ruleId, path, css }`, `css: null` for planned removals). Surface: a `subscribeStylesheetPlans(listener)` registration - naming to match the existing `subscribe`/`onCommitted` conventions.
 
 Why before the rename loop rather than after each stylesheet rename: the map write is synchronous, so firing before any rename guarantees the mark exists with zero observable gap; firing between renames still leaves a (microsecond) window and depends on the loop not being interrupted. The mark content (`planned css`) is fully known before any I/O.
 
@@ -49,7 +49,7 @@ This keeps the suppression map exact without requiring transactional filesystem 
 
 ### 3. Wiring: subscribe pre-write, keep post-commit for durability consumers
 
-`openLeaderResources` moves its `markExpected` loop from the `storage.subscribe` listener to the pre-write listener. Nothing else in the leader uses the post-commit stylesheets list today; `RuleService.onCommitted` and `LeaderExtensionSync` keep consuming `CommittedRuleChanges`. Tests that wire suppression (`watcher.test.ts:165-169`, `watcher.test.ts:257-261`, `cli.test.ts:148`) switch subscriptions the same way.
+`openLeaderResources` moves its `markExpected` loop from the `storage.subscribe` listener to the pre-write listener. Nothing else in the leader uses the post-commit stylesheets list today; `RuleService.onCommitted` and `LeaderExtensionSync` keep consuming `CommittedRuleChanges`. Tests that wire suppression themselves (`watcher.test.ts:165-169`, `watcher.test.ts:257-261`) switch subscriptions the same way; `cli.test.ts:148` relies on `openLeaderResources` and needs no subscription change.
 
 ### 4. Regression coverage from the deterministic repro shape
 

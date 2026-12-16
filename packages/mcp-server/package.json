@@ -10,6 +10,7 @@
 	"scripts": {
 		"build": "tsc -b && node scripts/build.mjs",
 		"check": "biome check --write .",
+		"release:pack": "node scripts/release-pack.mjs",
 		"typecheck": "tsc -b",
 		"test": "vitest run --root ../.. --config vitest.config.ts --project mcp-server"
 	},

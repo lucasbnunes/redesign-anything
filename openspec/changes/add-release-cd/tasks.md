@@ -9,7 +9,7 @@
 ## 2. Release Please workflow
 
 - [x] 2.1 Add `.github/workflows/release-please.yml` using `googleapis/release-please-action` in manifest mode with `release-please-config.json` + `.release-please-manifest.json` (single root `.` release unit, `extra-files` bumping `packages/extension`, `packages/mcp-server`, `packages/shared` package.json/lockfile versions; single `vX.Y.Z` tag, one root changelog), authenticating with `secrets.RELEASE_PLEASE_TOKEN` so the created release triggers the asset workflow, with `contents: write`, `issues: write`, and `pull-requests: write` permissions, and verify the YAML parses and the action's inputs match its current documented schema
-- [ ] 2.2 Verify the manifest config keeps the extension zip name and manifest version in sync with the bumped version, by confirming the release PR produced by the first run bumps the root and all three `package.json` versions together
+- [x] 2.2 Verify the manifest config keeps the extension zip name and manifest version in sync with the bumped version, by confirming the release PR produced by the first run bumps the root and all three `package.json` versions together
 
 ## 3. Release build workflow
 

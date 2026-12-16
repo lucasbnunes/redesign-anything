@@ -1,0 +1,61 @@
+name: Release Build
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-build-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  release-build:
+    name: Build and attach release assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve release version
+        id: version
+        run: |
+          tag="${{ github.event.release.tag_name }}"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Build extension
+        run: npm run build --workspace @redesign-anything/extension
+
+      - name: Pack MCP server
+        run: npm run release:pack --workspace @redesign-anything/mcp-server
+
+      - name: Verify expected release assets
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          test -f "packages/extension/release/crx-extension-${VERSION}.zip"
+          test -f "packages/mcp-server/release/redesign-anything-mcp-${VERSION}.zip"
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: |
+            packages/extension/release/crx-extension-${{ steps.version.outputs.version }}.zip
+            packages/mcp-server/release/redesign-anything-mcp-${{ steps.version.outputs.version }}.zip
+          fail_on_unmatched_files: true

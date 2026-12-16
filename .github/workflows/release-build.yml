@@ -48,7 +48,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          test -f "packages/extension/release/crx-extension-${VERSION}.zip"
+          test -f "packages/extension/release/redesign-anything-chrome-extension-${VERSION}.zip"
           test -f "packages/mcp-server/release/redesign-anything-mcp-${VERSION}.zip"
 
       - name: Upload release assets
@@ -56,6 +56,6 @@ jobs:
         with:
           tag_name: ${{ github.event.release.tag_name }}
           files: |
-            packages/extension/release/crx-extension-${{ steps.version.outputs.version }}.zip
+            packages/extension/release/redesign-anything-chrome-extension-${{ steps.version.outputs.version }}.zip
             packages/mcp-server/release/redesign-anything-mcp-${{ steps.version.outputs.version }}.zip
           fail_on_unmatched_files: true

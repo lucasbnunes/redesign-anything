@@ -2,7 +2,7 @@
 
 ## Context
 
-CI already runs lint, typecheck, tests, and a full workspace build on every push and PR (`.github/workflows/ci.yml`). The extension build already produces a versioned zip (`release/crx-extension-<version>.zip`) via `vite-plugin-zip-pack`, with the version flowing from `package.json` into both the zip name and the manifest (`manifest.config.ts`). The MCP server builds `dist/index.js` with esbuild but keeps `chokidar`, `ws`, `zod`, and `@modelcontextprotocol/sdk` external, so its output is not standalone. Commit history is already conventional-commits with package-name scopes (`feat(extension):`, `fix(mcp-server):`), which is the input contract for Release Please. All three workspaces are private and at `0.1.0`; nothing is published to npm, and the GitHub Releases page is the intended distribution channel.
+CI already runs lint, typecheck, tests, and a full workspace build on every push and PR (`.github/workflows/ci.yml`). The extension build already produces a versioned zip (`release/redesign-anything-chrome-extension-<version>.zip`) via `vite-plugin-zip-pack`, with the version flowing from `package.json` into both the zip name and the manifest (`manifest.config.ts`). The MCP server builds `dist/index.js` with esbuild but keeps `chokidar`, `ws`, `zod`, and `@modelcontextprotocol/sdk` external, so its output is not standalone. Commit history is already conventional-commits with package-name scopes (`feat(extension):`, `fix(mcp-server):`), which is the input contract for Release Please. All three workspaces are private and at `0.1.0`; nothing is published to npm, and the GitHub Releases page is the intended distribution channel.
 
 ## Goals / Non-Goals
 
@@ -47,10 +47,9 @@ A new release-only packaging script (e.g. `packages/mcp-server/scripts/release-p
 
 ### 4. Reuse the existing extension zip unchanged
 
-The release build runs the extension's existing `npm run build`; the zip-pack output `release/crx-extension-<version>.zip` is uploaded as-is.
+The release build runs the extension's existing `npm run build`; the zip-pack output `release/redesign-anything-chrome-extension-<version>.zip` is uploaded as-is.
 
 - **Why:** the machinery already exists, its name and manifest version already track `package.json`, which Release Please bumps.
-- **Note:** the asset name `crx-extension-<version>.zip` is less descriptive than `redesign-anything-…`, but renaming is cosmetic and can happen anytime without breaking anything.
 
 ## Risks / Trade-offs
 

@@ -18,8 +18,8 @@
 
 ## 4. Integration verification
 
-- [ ] 4.1 After merging, let Release Please open the first release PR, merge it, and verify the published `vX.Y.Z` GitHub Release exists with both zip assets attached
-- [ ] 4.2 Download both zips from the release page in a clean environment and verify the extension zip loads into Chrome with manifest version `X.Y.Z`, and the MCP server zip runs with `node index.js` and answers an MCP handshake
+- [x] 4.1 After merging, let Release Please open the first release PR, merge it, and verify the published `vX.Y.Z` GitHub Release exists with both zip assets attached
+- [x] 4.2 Download both zips from the release page in a clean environment and verify the extension zip loads into Chrome with manifest version `X.Y.Z`, and the MCP server zip runs with `node index.js` and answers an MCP handshake
 
 ## Workflow follow-up
 

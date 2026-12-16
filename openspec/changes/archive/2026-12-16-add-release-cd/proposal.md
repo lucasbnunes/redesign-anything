@@ -8,7 +8,7 @@ The repo ships no artifacts: CI builds and tests, but nothing is versioned, tagg
 
 - Add a Release Please workflow that maintains a single lockstep release PR bumping all workspace package versions (extension, mcp-server, shared) plus a changelog, and cuts a `vX.Y.Z` tag and GitHub Release when it merges.
 - Add a release build workflow that, on each published release, builds both packages and attaches their zips as release assets:
-  - The extension zip (`crx-extension-X.Y.Z.zip`) is already produced by the existing Vite zip-pack build.
+  - The extension zip (`redesign-anything-chrome-extension-X.Y.Z.zip`) is already produced by the existing Vite zip-pack build.
   - The MCP server gets a new release-only packaging step that bundles all dependencies into a single self-contained `index.js` and zips it, so the download runs with `node index.js` and no install step.
 - Keep packages private (no npm publishing) — the GitHub Release page is the distribution channel.
 

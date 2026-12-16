@@ -1,6 +1,6 @@
 {
 	"name": "@redesign-anything/shared",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"private": true,
 	"type": "module",
 	"description": "Shared rule types, matching, and cascade ordering for Redesign Anything.",

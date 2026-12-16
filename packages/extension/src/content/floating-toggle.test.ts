@@ -1,5 +1,9 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import iconLogo from "../../public/icons/icon.svg";
+import iconLogoRaw from "../../public/icons/icon.svg?raw";
+import iconCoreLogo from "../../public/icons/icon-core.svg";
+import iconCoreLogoRaw from "../../public/icons/icon-core.svg?raw";
 import {
 	failureResponse,
 	type RecordingBridge,
@@ -16,10 +20,6 @@ import {
 	FLOATING_TOGGLE_HOST_SELECTOR,
 	type FloatingToggleHandle,
 } from "./views/floating-toggle-contract";
-import iconCoreLogo from "../../public/icons/icon-core.svg";
-import iconCoreLogoRaw from "../../public/icons/icon-core.svg?raw";
-import iconLogo from "../../public/icons/icon.svg";
-import iconLogoRaw from "../../public/icons/icon.svg?raw";
 
 const ORIGIN = "https://example.test";
 
@@ -588,9 +588,7 @@ describe("floating toggle minimized default", () => {
 		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
 		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
 		expect(shadow.querySelector(".action")).toBeNull();
-		expect(
-			shadow.querySelector('[aria-label="Pause redesign"]'),
-		).toBeNull();
+		expect(shadow.querySelector('[aria-label="Pause redesign"]')).toBeNull();
 		expect(
 			Array.from(shadow.querySelectorAll("button")).some(
 				(candidate) =>

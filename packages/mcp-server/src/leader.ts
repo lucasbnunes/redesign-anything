@@ -97,8 +97,8 @@ export async function openLeaderResources(
 	});
 
 	const sync = new LeaderExtensionSync(storage);
-	const unsubscribe = storage.subscribe((changes) => {
-		for (const stylesheet of changes.stylesheets) {
+	const unsubscribe = storage.subscribeStylesheetPlans((stylesheets) => {
+		for (const stylesheet of stylesheets) {
 			watcher.markExpected(stylesheet.path, stylesheet.css);
 		}
 	});

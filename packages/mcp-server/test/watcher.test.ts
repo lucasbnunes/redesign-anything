@@ -3,7 +3,12 @@ import { join } from "node:path";
 import type { StyleRule } from "@redesign-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withCssRevision } from "../src/revisions.js";
-import { encodeRuleId, RuleStorage } from "../src/storage.js";
+import {
+	encodeRuleId,
+	nodeFileSystem,
+	RuleStorage,
+	type RuleStorageFileSystem,
+} from "../src/storage.js";
 import { StylesheetWatcher } from "../src/watcher.js";
 import {
 	createTempDir,
@@ -162,8 +167,8 @@ describe("StylesheetWatcher", () => {
 			lookupRule: (ruleId) => storage.getRule(ruleId),
 			onExternalEdit,
 		});
-		storage.subscribe((changes) => {
-			for (const stylesheet of changes.stylesheets) {
+		storage.subscribeStylesheetPlans((stylesheets) => {
+			for (const stylesheet of stylesheets) {
 				watcher.markExpected(stylesheet.path, stylesheet.css);
 			}
 		});
@@ -194,6 +199,122 @@ describe("StylesheetWatcher", () => {
 		expect(onExternalEdit).toHaveBeenCalledWith({
 			ruleId: rule.id,
 			css: "body { color: green; }",
+		});
+	});
+
+	it("suppresses an internal commit whose tail stalls past the watcher settle", async () => {
+		const dataDir = await temporaryDirectory("redesign-watch-");
+		const rule = createTestRule();
+		let stallCommitTail = false;
+		const fileSystem: RuleStorageFileSystem = {
+			...nodeFileSystem,
+			rename: async (from, to) => {
+				if (stallCommitTail && to.startsWith(join(dataDir, "history"))) {
+					await delay(400);
+				}
+				await nodeFileSystem.rename(from, to);
+			},
+		};
+		const storage = await RuleStorage.open({ dataDir, fileSystem });
+		await storage.applyMutation((rules) => {
+			const next = new Map(rules);
+			next.set(rule.id, rule);
+			return next;
+		});
+
+		const onExternalEdit = vi.fn();
+		const watcher = await startWatcher({
+			stylesDir: storage.stylesDir,
+			lookupRule: (ruleId) => storage.getRule(ruleId),
+			onExternalEdit,
+		});
+		storage.subscribeStylesheetPlans((stylesheets) => {
+			for (const stylesheet of stylesheets) {
+				watcher.markExpected(stylesheet.path, stylesheet.css);
+			}
+		});
+
+		stallCommitTail = true;
+		const updated = await storage.applyMutation((rules) => {
+			const current = rules.get(rule.id);
+			if (current === undefined) {
+				throw new Error("missing rule");
+			}
+			const next = new Map(rules);
+			next.set(
+				rule.id,
+				withCssRevision(current, "body { color: orange; }", { now: 2_000 }),
+			);
+			return next;
+		});
+		stallCommitTail = false;
+
+		expect(updated.ok).toBe(true);
+		await delay(200);
+		expect(onExternalEdit).not.toHaveBeenCalled();
+		expect(storage.getRule(rule.id)?.css).toBe("body { color: orange; }");
+		expect(storage.getRule(rule.id)?.version).toBe(2);
+		expect(await storage.readStylesheet(rule.id)).toBe(
+			"body { color: orange; }",
+		);
+		expect(await storage.readHistorySnapshot(rule.id, 2)).toBe(
+			"body { color: orange; }",
+		);
+	});
+
+	it("reports a genuine external edit after a failed internal commit", async () => {
+		const dataDir = await temporaryDirectory("redesign-watch-");
+		const rule = createTestRule();
+		let failIndex = false;
+		const fileSystem: RuleStorageFileSystem = {
+			...nodeFileSystem,
+			rename: async (from, to) => {
+				if (failIndex && to.endsWith("rules.json")) {
+					throw new Error("injected index rename failure");
+				}
+				await nodeFileSystem.rename(from, to);
+			},
+		};
+		const storage = await RuleStorage.open({ dataDir, fileSystem });
+		await storage.applyMutation((rules) => {
+			const next = new Map(rules);
+			next.set(rule.id, rule);
+			return next;
+		});
+
+		const onExternalEdit = vi.fn();
+		const watcher = await startWatcher({
+			stylesDir: storage.stylesDir,
+			lookupRule: (ruleId) => storage.getRule(ruleId),
+			onExternalEdit,
+		});
+		storage.subscribeStylesheetPlans((stylesheets) => {
+			for (const stylesheet of stylesheets) {
+				watcher.markExpected(stylesheet.path, stylesheet.css);
+			}
+		});
+
+		const failedCss = "body { color: orange; }";
+		failIndex = true;
+		const failed = await storage.applyMutation((rules) => {
+			const current = rules.get(rule.id);
+			if (current === undefined) {
+				throw new Error("missing rule");
+			}
+			const next = new Map(rules);
+			next.set(rule.id, withCssRevision(current, failedCss, { now: 2_000 }));
+			return next;
+		});
+		failIndex = false;
+		expect(failed.ok).toBe(false);
+
+		// A stale expected mark for the failed write would swallow this edit.
+		await writeFile(storage.stylesheetPath(rule.id), failedCss, "utf8");
+		await waitFor(() => onExternalEdit.mock.calls.length > 0);
+		expect(onExternalEdit).toHaveBeenCalledTimes(1);
+		expect(onExternalEdit).toHaveBeenCalledWith({
+			ruleId: rule.id,
+			css: failedCss,
 		});
 	});
 
@@ -242,6 +363,9 @@ describe("StylesheetWatcher", () => {
 					if (current === undefined) {
 						throw new Error("missing rule");
 					}
+					if (current.css === edit.css) {
+						return rules;
+					}
 					const next = new Map(rules);
 					next.set(
 						edit.ruleId,
@@ -254,8 +378,8 @@ describe("StylesheetWatcher", () => {
 				});
 			},
 		});
-		storage.subscribe((changes) => {
-			for (const stylesheet of changes.stylesheets) {
+		storage.subscribeStylesheetPlans((stylesheets) => {
+			for (const stylesheet of stylesheets) {
 				watcher.markExpected(stylesheet.path, stylesheet.css);
 			}
 		});

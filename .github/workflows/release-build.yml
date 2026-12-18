@@ -39,23 +39,23 @@ jobs:
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
       - name: Build extension
-        run: npm run build --workspace @redesign-anything/extension
+        run: npm run build --workspace @restyle-anything/extension
 
       - name: Pack MCP server
-        run: npm run release:pack --workspace @redesign-anything/mcp-server
+        run: npm run release:pack --workspace @restyle-anything/mcp-server
 
       - name: Verify expected release assets
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          test -f "packages/extension/release/redesign-anything-chrome-extension-${VERSION}.zip"
-          test -f "packages/mcp-server/release/redesign-anything-mcp-${VERSION}.zip"
+          test -f "packages/extension/release/restyle-anything-chrome-extension-${VERSION}.zip"
+          test -f "packages/mcp-server/release/restyle-anything-mcp-${VERSION}.zip"
 
       - name: Upload release assets
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.release.tag_name }}
           files: |
-            packages/extension/release/redesign-anything-chrome-extension-${{ steps.version.outputs.version }}.zip
-            packages/mcp-server/release/redesign-anything-mcp-${{ steps.version.outputs.version }}.zip
+            packages/extension/release/restyle-anything-chrome-extension-${{ steps.version.outputs.version }}.zip
+            packages/mcp-server/release/restyle-anything-mcp-${{ steps.version.outputs.version }}.zip
           fail_on_unmatched_files: true

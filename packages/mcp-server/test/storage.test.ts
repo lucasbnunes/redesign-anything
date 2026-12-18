@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 async function temporaryDataDir(): Promise<string> {
-	const directory = await createTempDir("redesign-storage-");
+	const directory = await createTempDir("restyle-storage-");
 	temporaryDirectories.push(directory);
 	return directory;
 }

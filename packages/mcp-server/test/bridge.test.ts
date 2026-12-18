@@ -460,7 +460,7 @@ describe("loopback bridge", () => {
 
 describe("non-EADDRINUSE bind failures", () => {
 	it("stay fatal instead of selecting follower mode", async () => {
-		const dataDir = await mkdtemp(join(tmpdir(), "redesign-bridge-"));
+		const dataDir = await mkdtemp(join(tmpdir(), "restyle-bridge-"));
 		try {
 			await expect(
 				startRuleServer({ dataDir, port: 70_000 }),

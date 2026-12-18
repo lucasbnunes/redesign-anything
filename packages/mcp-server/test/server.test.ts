@@ -54,7 +54,7 @@ afterEach(async () => {
 });
 
 async function createFixture(now?: number): Promise<Fixture> {
-	const dataDir = await createTempDir("redesign-server-");
+	const dataDir = await createTempDir("restyle-server-");
 	const storage = await RuleStorage.open({ dataDir });
 	const service = new RuleService(
 		storage,
@@ -686,7 +686,7 @@ describe("follower RPC forwarding", () => {
 
 describe("startRuleServer wiring", () => {
 	it("commits external stylesheet edits through the rule service", async () => {
-		const dataDir = await createTempDir("redesign-wiring-");
+		const dataDir = await createTempDir("restyle-wiring-");
 		const onCommitted = vi.fn();
 		const handle = await startRuleServer({
 			dataDir,

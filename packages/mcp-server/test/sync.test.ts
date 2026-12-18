@@ -197,7 +197,7 @@ afterEach(async () => {
 });
 
 async function createFixture(): Promise<Fixture> {
-	const dataDir = await mkdtemp(join(tmpdir(), "redesign-sync-"));
+	const dataDir = await mkdtemp(join(tmpdir(), "restyle-sync-"));
 	const handle = await startRuleServer({ dataDir, port: 0, debounceMs: 20 });
 	const fixture: Fixture = {
 		dataDir,

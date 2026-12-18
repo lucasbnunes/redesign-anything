@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 async function createDataDir(): Promise<string> {
-	const directory = await mkdtemp(join(tmpdir(), "redesign-browser-forward-"));
+	const directory = await mkdtemp(join(tmpdir(), "restyle-browser-forward-"));
 	directories.push(directory);
 	return directory;
 }

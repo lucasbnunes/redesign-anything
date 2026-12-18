@@ -28,7 +28,7 @@ afterEach(async () => {
 async function createFixture(
 	options: RuleServiceOptions = {},
 ): Promise<Fixture> {
-	const dataDir = await createTempDir("redesign-service-");
+	const dataDir = await createTempDir("restyle-service-");
 	const storage = await RuleStorage.open({ dataDir });
 	const service = new RuleService(storage, options);
 	const fixture: Fixture = {

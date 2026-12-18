@@ -26,7 +26,7 @@ import {
  * MCP server identity reported during initialization.
  */
 export const MCP_SERVER_INFO: Implementation = {
-	name: "redesign-anything",
+	name: "restyle-anything",
 	version: "0.1.0",
 };
 

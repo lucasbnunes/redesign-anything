@@ -42,12 +42,12 @@ export type { RuleServerRole };
 /**
  * Directory created below the user's home directory by default.
  */
-export const DEFAULT_DATA_DIR_NAME = ".redesign-anything";
+export const DEFAULT_DATA_DIR_NAME = ".restyle-anything";
 
 /**
  * Environment variable that overrides the default data directory.
  */
-export const DATA_DIR_ENV_VAR = "REDESIGN_DATA_DIR";
+export const DATA_DIR_ENV_VAR = "RESTYLE_DATA_DIR";
 
 /**
  * Command-line flag that overrides both the environment and the default.
@@ -98,7 +98,7 @@ export function parseDataDirFlag(argv: readonly string[]): string | undefined {
 
 /**
  * Resolve the storage directory, honoring the documented precedence:
- * `--data-dir` beats `REDESIGN_DATA_DIR`, which beats `~/.redesign-anything/`.
+ * `--data-dir` beats `RESTYLE_DATA_DIR`, which beats `~/.restyle-anything/`.
  */
 export function resolveDataDir(input: DataDirResolution = {}): string {
 	const argv = input.argv ?? [];
@@ -283,20 +283,16 @@ export async function startCli(
 	try {
 		dataDir = resolveDataDir({ argv, env });
 	} catch (error) {
-		output.stderr(
-			`Redesign Anything MCP server failed: ${errorMessage(error)}`,
-		);
+		output.stderr(`Restyle Anything MCP server failed: ${errorMessage(error)}`);
 		return { exitCode: 1 };
 	}
 
 	try {
 		const server = await startRuleServer({ dataDir, ...options });
-		output.stderr(`Redesign Anything MCP server storage: ${dataDir}`);
+		output.stderr(`Restyle Anything MCP server storage: ${dataDir}`);
 		return { exitCode: 0, server };
 	} catch (error) {
-		output.stderr(
-			`Redesign Anything MCP server failed: ${errorMessage(error)}`,
-		);
+		output.stderr(`Restyle Anything MCP server failed: ${errorMessage(error)}`);
 		return { exitCode: 1 };
 	}
 }
@@ -326,7 +322,7 @@ export async function main(
 		mcp = await startRuleMcpServer(server.application);
 	} catch (error) {
 		process.stderr.write(
-			`Redesign Anything MCP server stdio startup failed: ${errorMessage(error)}\n`,
+			`Restyle Anything MCP server stdio startup failed: ${errorMessage(error)}\n`,
 		);
 		await server.close();
 		process.exitCode = 1;
@@ -343,18 +339,18 @@ export async function main(
 			.close()
 			.catch((error: unknown) => {
 				process.stderr.write(
-					`Redesign Anything MCP server transport shutdown failed: ${errorMessage(error)}\n`,
+					`Restyle Anything MCP server transport shutdown failed: ${errorMessage(error)}\n`,
 				);
 			})
 			.then(() => server.close())
 			.catch((error: unknown) => {
 				process.stderr.write(
-					`Redesign Anything MCP server shutdown failed: ${errorMessage(error)}\n`,
+					`Restyle Anything MCP server shutdown failed: ${errorMessage(error)}\n`,
 				);
 			})
 			.finally(() => {
 				process.stderr.write(
-					`Redesign Anything MCP server stopped (${signal})\n`,
+					`Restyle Anything MCP server stopped (${signal})\n`,
 				);
 			});
 	};
@@ -374,7 +370,7 @@ if (
 ) {
 	main().catch((error: unknown) => {
 		process.stderr.write(
-			`Redesign Anything MCP server failed: ${errorMessage(error)}\n`,
+			`Restyle Anything MCP server failed: ${errorMessage(error)}\n`,
 		);
 		process.exitCode = 1;
 	});

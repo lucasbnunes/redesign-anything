@@ -813,7 +813,7 @@ describe("MCP browser tool results", () => {
 
 		const result = (await client.callTool({
 			name: "capture_screenshot",
-			arguments: { disableRedesign: true },
+			arguments: { disableRestyle: true },
 		})) as CallToolResult;
 
 		expect(result.isError).toBeFalsy();
@@ -826,7 +826,7 @@ describe("MCP browser tool results", () => {
 		expect(result.structuredContent).toBeUndefined();
 		expect(calls[0]).toEqual({
 			operation: "capture_screenshot",
-			params: { disableRedesign: true },
+			params: { disableRestyle: true },
 		});
 	});
 
@@ -921,7 +921,7 @@ describe("browser tool follower forwarding", () => {
 		expect(await follower.getComputedStyles({ selector: "#hero" })).toEqual(
 			computedStylesResult(),
 		);
-		expect(await follower.captureScreenshot({ disableRedesign: true })).toEqual(
+		expect(await follower.captureScreenshot({ disableRestyle: true })).toEqual(
 			screenshotResult(),
 		);
 
@@ -975,7 +975,7 @@ describe("browser tool follower forwarding", () => {
 		);
 
 		await expect(
-			follower.captureScreenshot({ disableRedesign: false }),
+			follower.captureScreenshot({ disableRestyle: false }),
 		).rejects.toMatchObject({
 			code: "capture_timeout",
 			message: "The paint barrier did not complete",

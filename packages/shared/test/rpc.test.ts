@@ -520,7 +520,7 @@ function validBrowserRequests(): Record<string, unknown>[] {
 			type: "browser-request",
 			requestId: REQUEST_ID,
 			operation: "capture_screenshot",
-			params: { disableRedesign: true },
+			params: { disableRestyle: true },
 		},
 	];
 }

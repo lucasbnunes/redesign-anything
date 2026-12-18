@@ -236,7 +236,7 @@ describe("capture failure restoration with the real content controller", () => {
 		document.documentElement.replaceChildren();
 	});
 
-	it("leaves no redesign, widget, rule, or pause override behind", async () => {
+	it("leaves no restyle, widget, rule, or pause override behind", async () => {
 		const chrome = new FakeChrome({
 			rules: [makeRule()],
 			pausedOrigins: ["https://other.test"],
@@ -287,7 +287,7 @@ describe("capture failure restoration with the real content controller", () => {
 		const pending = browser.handle(
 			browserRequest(
 				"capture_screenshot",
-				{ tabId: 2, disableRedesign: true },
+				{ tabId: 2, disableRestyle: true },
 				"capture-1",
 			),
 		);

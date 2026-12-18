@@ -156,7 +156,7 @@ export class ScreenshotService {
 			await this.#content.request(
 				target.tabId,
 				"capture_prepare",
-				{ disableRedesign: params.disableRedesign },
+				{ disableRestyle: params.disableRestyle },
 				{
 					requestId,
 					onLateResult: () => {

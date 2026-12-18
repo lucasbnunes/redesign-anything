@@ -398,7 +398,7 @@ describe("floating control capture integration", () => {
 
 		let acknowledged = false;
 		const pending = harness.runtime
-			.send(request("capture_prepare", { disableRedesign: false }, "prep-1"))
+			.send(request("capture_prepare", { disableRestyle: false }, "prep-1"))
 			.then((response) => {
 				acknowledged = true;
 				return response;
@@ -446,7 +446,7 @@ describe("floating control capture integration", () => {
 		});
 
 		const pending = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: false }, "prep-1"),
+			request("capture_prepare", { disableRestyle: false }, "prep-1"),
 		);
 		await settle();
 		harness.frames.flush();

@@ -260,7 +260,7 @@ export function createRuleMcpServer(
 		"capture_screenshot",
 		{
 			description:
-				"Capture the visible area of a tab as a PNG image. Set disableRedesign to true to hide injected redesign presentation in the image.",
+				"Capture the visible area of a tab as a PNG image. Set disableRestyle to true to hide injected restyle presentation in the image.",
 			inputSchema: CaptureScreenshotParamsSchema,
 		},
 		async (input) => {

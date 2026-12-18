@@ -120,8 +120,8 @@ describe("ScreenshotService", () => {
 		const harness = createHarness();
 		const { clock, service, tabs, requests } = harness;
 
-		const first = service.capture({ tabId: 2, disableRedesign: false });
-		const second = service.capture({ tabId: 1, disableRedesign: false });
+		const first = service.capture({ tabId: 2, disableRestyle: false });
+		const second = service.capture({ tabId: 1, disableRestyle: false });
 
 		await flushMicrotasks();
 		// First job: activate tab 2 and settle for 50 ms.
@@ -154,7 +154,7 @@ describe("ScreenshotService", () => {
 	it("does not activate an already active target", async () => {
 		const { service, tabs } = createHarness();
 
-		const result = await service.capture({ tabId: 1, disableRedesign: false });
+		const result = await service.capture({ tabId: 1, disableRestyle: false });
 
 		expect(result).toEqual({
 			operation: "capture_screenshot",
@@ -170,7 +170,7 @@ describe("ScreenshotService", () => {
 		const { clock, service, tabs, requests } = createHarness();
 		tabs.windowStates.set(1, "minimized");
 
-		const pending = service.capture({ tabId: 2, disableRedesign: false });
+		const pending = service.capture({ tabId: 2, disableRestyle: false });
 		const error = await pending.then(
 			() => {
 				throw new Error("Expected the capture to be rejected");
@@ -199,7 +199,7 @@ describe("ScreenshotService", () => {
 		}
 
 		const error = await service
-			.capture({ tabId: 2, disableRedesign: false })
+			.capture({ tabId: 2, disableRestyle: false })
 			.then(
 				() => {
 					throw new Error("Expected the capture to be rejected");
@@ -218,7 +218,7 @@ describe("ScreenshotService", () => {
 		const { clock, service, tabs } = createHarness();
 		tabs.windowStates.set(1, "normal");
 
-		const pending = service.capture({ tabId: 2, disableRedesign: false });
+		const pending = service.capture({ tabId: 2, disableRestyle: false });
 		await flushMicrotasks();
 		await clock.advance(CAPTURE_SETTLE_MS);
 		await flushMicrotasks();
@@ -251,7 +251,7 @@ describe("ScreenshotService", () => {
 		});
 		const { clock, service, tabs, requests } = harness;
 
-		const failed = service.capture({ tabId: 2, disableRedesign: false });
+		const failed = service.capture({ tabId: 2, disableRestyle: false });
 		const guarded = failed.catch((error: unknown) => error);
 		await flushMicrotasks();
 		await clock.advance(CAPTURE_SETTLE_MS);
@@ -263,7 +263,7 @@ describe("ScreenshotService", () => {
 		expect(clock.pending).toBe(0);
 
 		// The next capture is not delayed by a slot the failure never used.
-		const result = await service.capture({ tabId: 1, disableRedesign: false });
+		const result = await service.capture({ tabId: 1, disableRestyle: false });
 
 		expect(result.operation).toBe("capture_screenshot");
 		expect(tabs.captures).toHaveLength(1);
@@ -275,7 +275,7 @@ describe("ScreenshotService", () => {
 		const { clock, service, tabs, requests } = createHarness();
 		tabs.captureError = new Error("capture rejected");
 
-		const pending = service.capture({ tabId: 2, disableRedesign: true });
+		const pending = service.capture({ tabId: 2, disableRestyle: true });
 		const guarded = pending.catch((error: unknown) => error);
 		await flushMicrotasks();
 		await clock.advance(CAPTURE_SETTLE_MS);
@@ -289,7 +289,7 @@ describe("ScreenshotService", () => {
 		);
 		const prepare = prepares(requests)[0];
 		const restore = restores(requests)[0];
-		expect(prepare?.params).toEqual({ disableRedesign: true });
+		expect(prepare?.params).toEqual({ disableRestyle: true });
 		expect(restore?.params).toEqual({
 			prepareRequestId: prepare?.requestId,
 		});
@@ -310,7 +310,7 @@ describe("ScreenshotService", () => {
 		});
 		const { clock, service, tabs, requests } = harness;
 
-		const pending = service.capture({ tabId: 2, disableRedesign: false });
+		const pending = service.capture({ tabId: 2, disableRestyle: false });
 		const guarded = pending.catch((error: unknown) => error);
 		await flushMicrotasks();
 		await clock.advance(CAPTURE_SETTLE_MS);
@@ -349,7 +349,7 @@ describe("ScreenshotService", () => {
 		});
 		const { clock, service, requests } = harness;
 
-		const pending = service.capture({ tabId: 1, disableRedesign: true });
+		const pending = service.capture({ tabId: 1, disableRestyle: true });
 		const guarded = pending.catch((error: unknown) => error);
 		await flushMicrotasks();
 		await clock.advance(10_000);
@@ -379,7 +379,7 @@ describe("ScreenshotService", () => {
 			throw new Error("No tab with id: 2");
 		};
 
-		const pending = service.capture({ tabId: 2, disableRedesign: false });
+		const pending = service.capture({ tabId: 2, disableRestyle: false });
 		const guarded = pending.catch((error: unknown) => error);
 		await flushMicrotasks();
 		const error = await guarded;
@@ -400,7 +400,7 @@ describe("ScreenshotService", () => {
 			return raw;
 		};
 
-		const pending = service.capture({ tabId: 2, disableRedesign: false });
+		const pending = service.capture({ tabId: 2, disableRestyle: false });
 		await flushMicrotasks();
 		await clock.advance(CAPTURE_SETTLE_MS);
 		await flushMicrotasks();

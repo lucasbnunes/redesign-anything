@@ -299,34 +299,34 @@ describe("GetComputedStylesParamsSchema", () => {
 });
 
 describe("CaptureScreenshotParamsSchema", () => {
-	it("defaults disableRedesign to false", () => {
+	it("defaults disableRestyle to false", () => {
 		const result = CaptureScreenshotParamsSchema.safeParse({});
 
 		expect(result.success).toBe(true);
 		if (!result.success) {
 			return;
 		}
-		expect(result.data.disableRedesign).toBe(false);
+		expect(result.data.disableRestyle).toBe(false);
 		expect(result.data.tabId).toBeUndefined();
 	});
 
-	it("accepts an explicit target and redesign option", () => {
+	it("accepts an explicit target and restyle option", () => {
 		const result = CaptureScreenshotParamsSchema.safeParse({
 			tabId: 12,
-			disableRedesign: true,
+			disableRestyle: true,
 		});
 
 		expect(result.success).toBe(true);
 		if (!result.success) {
 			return;
 		}
-		expect(result.data).toEqual({ tabId: 12, disableRedesign: true });
+		expect(result.data).toEqual({ tabId: 12, disableRestyle: true });
 	});
 
 	it.each([
 		["a negative tab ID", { tabId: -3 }],
 		["a fractional tab ID", { tabId: 1.5 }],
-		["a non-boolean disableRedesign", { disableRedesign: "true" }],
+		["a non-boolean disableRestyle", { disableRestyle: "true" }],
 	])("rejects %s", (_label, params) => {
 		expect(CaptureScreenshotParamsSchema.safeParse(params).success).toBe(false);
 	});

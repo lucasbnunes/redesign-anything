@@ -401,7 +401,7 @@ describe("capture preparation", () => {
 
 		let response: ContentResponseMessage | undefined;
 		const pending = harness.runtime
-			.send(request("capture_prepare", { disableRedesign: true }, "prep-1"))
+			.send(request("capture_prepare", { disableRestyle: true }, "prep-1"))
 			.then((value) => {
 				response = value;
 			});
@@ -435,14 +435,14 @@ describe("capture preparation", () => {
 		harness.dispose();
 	});
 
-	it("leaves presentation enabled when redesign suppression is not requested", async () => {
+	it("leaves presentation enabled when restyle suppression is not requested", async () => {
 		const injector = seededInjector();
 		const harness = startHarness({ injector });
 		const style =
 			document.querySelector<HTMLStyleElement>(OWNED_STYLE_SELECTOR);
 
 		const pending = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: false }, "prep-1"),
+			request("capture_prepare", { disableRestyle: false }, "prep-1"),
 		);
 		await settle();
 
@@ -481,7 +481,7 @@ describe("capture preparation", () => {
 		);
 
 		const pending = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: true }, "prep-1"),
+			request("capture_prepare", { disableRestyle: true }, "prep-1"),
 		);
 		await settle();
 		harness.frames.flush();
@@ -513,7 +513,7 @@ describe("capture preparation", () => {
 		const harness = startHarness({ injector });
 
 		const pending = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: true }, "prep-1"),
+			request("capture_prepare", { disableRestyle: true }, "prep-1"),
 		);
 		await settle();
 		harness.frames.flush();
@@ -544,7 +544,7 @@ describe("capture preparation", () => {
 		const harness = startHarness();
 
 		const first = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: true }, "prep-1"),
+			request("capture_prepare", { disableRestyle: true }, "prep-1"),
 		);
 		await settle();
 		harness.frames.flush();
@@ -553,7 +553,7 @@ describe("capture preparation", () => {
 		await first;
 
 		const second = await harness.runtime.send(
-			request("capture_prepare", { disableRedesign: true }, "prep-2"),
+			request("capture_prepare", { disableRestyle: true }, "prep-2"),
 		);
 
 		expect(second.ok).toBe(false);
@@ -577,7 +577,7 @@ describe("capture preparation", () => {
 		harness.hooks.register((visible) => visibility.push(visible));
 
 		const pending = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: true }, "prep-1"),
+			request("capture_prepare", { disableRestyle: true }, "prep-1"),
 		);
 		await settle();
 
@@ -611,7 +611,7 @@ describe("capture preparation", () => {
 		});
 
 		const pending = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: true }, "prep-1"),
+			request("capture_prepare", { disableRestyle: true }, "prep-1"),
 		);
 		await settle();
 		// One frame completed, then the barrier stalls.
@@ -645,7 +645,7 @@ describe("capture preparation", () => {
 		});
 
 		const pending = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: true }, "prep-1"),
+			request("capture_prepare", { disableRestyle: true }, "prep-1"),
 		);
 		await settle();
 		harness.timers.advance(500);
@@ -674,7 +674,7 @@ describe("capture preparation", () => {
 			document.querySelector<HTMLStyleElement>(OWNED_STYLE_SELECTOR);
 
 		const pending = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: true }, "prep-1"),
+			request("capture_prepare", { disableRestyle: true }, "prep-1"),
 		);
 		await settle();
 
@@ -702,7 +702,7 @@ describe("capture preparation", () => {
 		expect(harness.hooks.size).toBe(0);
 
 		const pending = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: true }, "prep-1"),
+			request("capture_prepare", { disableRestyle: true }, "prep-1"),
 		);
 		await settle();
 		harness.frames.flush();

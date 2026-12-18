@@ -6,10 +6,10 @@ import type { StyleRule } from "@restyle-anything/shared";
  * The value is the rule ID, so convergence can recognize extension-owned
  * elements again after a reload or after the host page reorders the DOM.
  */
-export const REDESIGN_ID_ATTRIBUTE = "data-redesign-id";
+export const RESTYLE_ID_ATTRIBUTE = "data-restyle-id";
 
 /** A selector for every extension-owned style element. */
-export const OWNED_STYLE_SELECTOR = `style[${REDESIGN_ID_ATTRIBUTE}]`;
+export const OWNED_STYLE_SELECTOR = `style[${RESTYLE_ID_ATTRIBUTE}]`;
 
 /**
  * Event name that asks the floating widget to hide for a capture.
@@ -17,12 +17,12 @@ export const OWNED_STYLE_SELECTOR = `style[${REDESIGN_ID_ATTRIBUTE}]`;
  * The event is dispatched on the page DOM event target. A page without the
  * Slice 4 widget has no listener, which is not an error.
  */
-export const CAPTURE_START_EVENT = "redesign-anything:capture-start";
+export const CAPTURE_START_EVENT = "restyle-anything:capture-start";
 
 /**
  * Event name that asks the floating widget to become visible again.
  */
-export const CAPTURE_END_EVENT = "redesign-anything:capture-end";
+export const CAPTURE_END_EVENT = "restyle-anything:capture-end";
 
 /** Receives capture visibility changes; `visible` is false during capture. */
 export type WidgetCaptureVisibilityHook = (visible: boolean) => void;
@@ -186,7 +186,7 @@ export class StyleInjector {
 	 * Begin a temporary capture suppression.
 	 *
 	 * Attached style elements stay in place and keep their CSS, but their
-	 * sheets are disabled so the page renders without redesign presentation.
+	 * sheets are disabled so the page renders without restyle presentation.
 	 * Newly inserted or reattached elements are suppressed by {@link converge}.
 	 */
 	beginCaptureSuppression(): CaptureSuppressionToken {
@@ -268,7 +268,7 @@ export class StyleInjector {
 	 * The routine is idempotent:
 	 *
 	 * 1. Detached elements are forgotten before the scan.
-	 * 2. Every element carrying {@link REDESIGN_ID_ATTRIBUTE} is inspected;
+	 * 2. Every element carrying {@link RESTYLE_ID_ATTRIBUTE} is inspected;
 	 *    stale IDs and duplicate elements are removed.
 	 * 3. Each desired rule reuses its adopted element, ensures its ID
 	 *    attribute, and writes CSS text only when the text differs.
@@ -306,7 +306,7 @@ export class StyleInjector {
 			root.querySelectorAll(OWNED_STYLE_SELECTOR),
 		)) {
 			const element = node as HTMLStyleElement;
-			const id = element.getAttribute(REDESIGN_ID_ATTRIBUTE);
+			const id = element.getAttribute(RESTYLE_ID_ATTRIBUTE);
 
 			if (id === null || !desiredById.has(id)) {
 				element.remove();
@@ -336,8 +336,8 @@ export class StyleInjector {
 				this.#elements.get(rule.id) ??
 				this.#document.createElement("style");
 
-			if (element.getAttribute(REDESIGN_ID_ATTRIBUTE) !== rule.id) {
-				element.setAttribute(REDESIGN_ID_ATTRIBUTE, rule.id);
+			if (element.getAttribute(RESTYLE_ID_ATTRIBUTE) !== rule.id) {
+				element.setAttribute(RESTYLE_ID_ATTRIBUTE, rule.id);
 			}
 
 			if (element.textContent !== rule.css) {

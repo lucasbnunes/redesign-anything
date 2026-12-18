@@ -291,7 +291,7 @@ function fakeTimers(): ContentTimers {
 
 function request(operation: string, params: unknown, requestId: string) {
 	return {
-		type: "redesign-anything:content-request",
+		type: "restyle-anything:content-request",
 		requestId,
 		operation,
 		params,

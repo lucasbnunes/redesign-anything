@@ -158,7 +158,7 @@ function request(
 	requestId = "req-1",
 ): Record<string, unknown> {
 	return {
-		type: "redesign-anything:content-request",
+		type: "restyle-anything:content-request",
 		requestId,
 		operation,
 		params,

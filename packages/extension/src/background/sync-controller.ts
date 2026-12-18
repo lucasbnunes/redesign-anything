@@ -43,7 +43,7 @@ import {
 export const BRIDGE_WS_URL = "ws://127.0.0.1:43120/ws";
 
 /** The alarm that retries the connection after worker suspension. */
-export const RECONNECT_ALARM_NAME = "redesign-anything-reconnect";
+export const RECONNECT_ALARM_NAME = "restyle-anything-reconnect";
 
 /** The alarm repeats every minute while the extension is offline. */
 export const RECONNECT_ALARM_PERIOD_MINUTES = 1;

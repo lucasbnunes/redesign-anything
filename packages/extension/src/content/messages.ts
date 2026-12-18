@@ -25,10 +25,10 @@ import {
 } from "./inspector";
 
 /** The message type the background sends to a content script. */
-export const CONTENT_MESSAGE_TYPE = "redesign-anything:content-request";
+export const CONTENT_MESSAGE_TYPE = "restyle-anything:content-request";
 
 /** The message type a content script sends back. */
-export const CONTENT_RESPONSE_TYPE = "redesign-anything:content-response";
+export const CONTENT_RESPONSE_TYPE = "restyle-anything:content-response";
 
 /**
  * The upper bound on any content request, including read failures.

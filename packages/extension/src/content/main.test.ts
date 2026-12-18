@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeStyleCache } from "./cache";
-import { OWNED_STYLE_SELECTOR, REDESIGN_ID_ATTRIBUTE } from "./injector";
+import { OWNED_STYLE_SELECTOR, RESTYLE_ID_ATTRIBUTE } from "./injector";
 
 // The content entry must never pull React or a UI module into its startup
 // path. Any static import of these modules makes this test fail immediately,
@@ -19,7 +19,7 @@ vi.mock("react-dom/client", () => {
 
 const URL = window.location.href;
 const ORIGIN = window.location.origin;
-const HOST_SELECTOR = "[data-redesign-anything-floating-toggle]";
+const HOST_SELECTOR = "[data-restyle-anything-floating-toggle]";
 
 function chromeMock(): void {
 	const storage = {
@@ -80,7 +80,7 @@ describe("content main entry", () => {
 			),
 		);
 		expect(styles).toHaveLength(1);
-		expect(styles[0]?.getAttribute(REDESIGN_ID_ATTRIBUTE)).toBe("rule-cached");
+		expect(styles[0]?.getAttribute(RESTYLE_ID_ATTRIBUTE)).toBe("rule-cached");
 		expect(styles[0]?.textContent).toBe("body { color: teal; }");
 
 		expect(document.querySelector("#crxjs-app")).toBeNull();

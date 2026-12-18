@@ -504,7 +504,7 @@ describe("user-control response validation", () => {
 	it("claims only its own message type", () => {
 		expect(isUserControlMessage(request("reconnect", {}))).toBe(true);
 		expect(
-			isUserControlMessage({ type: "redesign-anything:content-request" }),
+			isUserControlMessage({ type: "restyle-anything:content-request" }),
 		).toBe(false);
 		expect(isUserControlMessage(null)).toBe(false);
 		expect(isUserControlMessage("text")).toBe(false);

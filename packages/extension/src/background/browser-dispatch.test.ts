@@ -275,7 +275,7 @@ describe("browser request dispatch", () => {
 		const channel = {
 			async handler() {
 				return {
-					type: "redesign-anything:content-response",
+					type: "restyle-anything:content-response",
 					requestId: "someone-else",
 					ok: true,
 					result: {

@@ -1,7 +1,7 @@
 import type { StyleRule } from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readStyleCache, writeStyleCache } from "./cache";
-import { OWNED_STYLE_SELECTOR, REDESIGN_ID_ATTRIBUTE } from "./injector";
+import { OWNED_STYLE_SELECTOR, RESTYLE_ID_ATTRIBUTE } from "./injector";
 import {
 	type ChromeStorageLike,
 	PAUSED_ORIGINS_STORAGE_KEY,
@@ -39,7 +39,7 @@ function ownedStyles(): HTMLStyleElement[] {
 
 function ownedIds(): string[] {
 	return ownedStyles().map(
-		(element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE) ?? "",
+		(element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE) ?? "",
 	);
 }
 

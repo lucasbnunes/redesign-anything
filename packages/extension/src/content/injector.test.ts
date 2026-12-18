@@ -5,7 +5,7 @@ import {
 	CAPTURE_END_EVENT,
 	CAPTURE_START_EVENT,
 	OWNED_STYLE_SELECTOR,
-	REDESIGN_ID_ATTRIBUTE,
+	RESTYLE_ID_ATTRIBUTE,
 	StyleInjector,
 	WidgetCaptureHooks,
 } from "./injector";
@@ -42,7 +42,7 @@ function ownedStyles(): HTMLStyleElement[] {
 
 function ownedIds(): string[] {
 	return ownedStyles().map(
-		(element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE) ?? "",
+		(element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE) ?? "",
 	);
 }
 
@@ -126,11 +126,11 @@ describe("StyleInjector convergence", () => {
 
 	it("removes stale elements and deduplicates extension-owned styles", () => {
 		const stale = document.createElement("style");
-		stale.setAttribute(REDESIGN_ID_ATTRIBUTE, "rule-stale");
+		stale.setAttribute(RESTYLE_ID_ATTRIBUTE, "rule-stale");
 		stale.textContent = "body { color: black; }";
 
 		const duplicate = document.createElement("style");
-		duplicate.setAttribute(REDESIGN_ID_ATTRIBUTE, "rule-a");
+		duplicate.setAttribute(RESTYLE_ID_ATTRIBUTE, "rule-a");
 		duplicate.textContent = "body { color: gray; }";
 
 		document.documentElement.append(stale, duplicate);
@@ -173,7 +173,7 @@ describe("StyleInjector convergence", () => {
 		expect(
 			order
 				.slice(-2)
-				.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+				.map((element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE)),
 		).toEqual(["rule-a", "rule-b"]);
 		expect(order[order.length - 3]).toBe(hostStyle);
 	});
@@ -199,7 +199,7 @@ describe("StyleInjector convergence", () => {
 		expect(ownedIds()).toEqual(["rule-b", "rule-a"]);
 		const order = Array.from(document.documentElement.children);
 		expect(
-			order.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+			order.map((element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE)),
 		).toEqual(["rule-b", "rule-a"]);
 	});
 

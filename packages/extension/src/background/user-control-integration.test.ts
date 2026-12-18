@@ -552,7 +552,7 @@ describe("user-control request type isolation", () => {
 
 		let responded = false;
 		env.chrome.messageEvent.emit(
-			{ type: "redesign-anything:content-request", requestId: "x" },
+			{ type: "restyle-anything:content-request", requestId: "x" },
 			popupSender,
 			() => {
 				responded = true;

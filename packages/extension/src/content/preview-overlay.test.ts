@@ -1,7 +1,7 @@
 import type { StyleRule } from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readStyleCache } from "./cache";
-import { OWNED_STYLE_SELECTOR, REDESIGN_ID_ATTRIBUTE } from "./injector";
+import { OWNED_STYLE_SELECTOR, RESTYLE_ID_ATTRIBUTE } from "./injector";
 import {
 	type ChromeStorageLike,
 	CSS_PREVIEWS_STORAGE_KEY,
@@ -42,7 +42,7 @@ function ownedStyles(): HTMLStyleElement[] {
 
 function ownedIds(): string[] {
 	return ownedStyles().map(
-		(element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE) ?? "",
+		(element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE) ?? "",
 	);
 }
 
@@ -183,7 +183,7 @@ describe("CSS preview overlay", () => {
 		expect(
 			order
 				.slice(-2)
-				.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+				.map((element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE)),
 		).toEqual(["rule-a", "rule-b"]);
 
 		handle.dispose();

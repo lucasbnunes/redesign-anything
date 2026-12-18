@@ -1,6 +1,6 @@
 {
 	"name": "@restyle-anything/extension",
-	"version": "0.2.2",
+	"version": "1.0.0",
 	"private": true,
 	"type": "module",
 	"description": "Chrome Manifest V3 extension for Restyle Anything.",

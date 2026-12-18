@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/lucasbnunes/restyle-anything/compare/v0.2.2...v1.0.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* rename Redesign Anything to Restyle Anything ([#16](https://github.com/lucasbnunes/restyle-anything/issues/16))
+
+### Code Refactoring
+
+* rename Redesign Anything to Restyle Anything ([#16](https://github.com/lucasbnunes/restyle-anything/issues/16)) ([958006c](https://github.com/lucasbnunes/restyle-anything/commit/958006cc6e88e46972fb413c5306121db5038c97))
+
 ## [0.2.2](https://github.com/lucasbnunes/redesign-anything/compare/v0.2.1...v0.2.2) (2026-12-16)
 
 

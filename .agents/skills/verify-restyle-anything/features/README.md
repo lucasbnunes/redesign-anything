@@ -1,11 +1,11 @@
-# Redesign Anything verification map
+# Restyle Anything verification map
 
-This directory is the maintained source for verifying the user-facing behavior of Redesign Anything. Read the index before driving the app, then use the matching feature file as the recipe.
+This directory is the maintained source for verifying the user-facing behavior of Restyle Anything. Read the index before driving the app, then use the matching feature file as the recipe.
 
 ## Baseline preconditions
 
 - Build with `npm run build` from the repository root, then run `scripts/doctor.mjs` and require `"verdict": "ready to drive"`.
-- The leader MCP server runs with a disposable `--data-dir` (never `~/.redesign-anything/`), started via `scripts/server.mjs start`.
+- The leader MCP server runs with a disposable `--data-dir` (never `~/.restyle-anything/`), started via `scripts/server.mjs start`.
 - `scripts/server.mjs status` must show `bridgePortOwner` equal to the leader PID before any live-sync proof.
 - The fixture page is served at `http://127.0.0.1:43121/page.html` via `scripts/fixture-server.mjs start`.
 - Chrome runs via `scripts/drive-extension.mjs launch` with the unpacked extension from `packages/extension/dist` and a fresh profile.
@@ -42,7 +42,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 1. `Sub-features` lists short IDs with one line for each behavior.
 2. `How to get to it (user POV)` lists every user entry point.
-3. `Driving it with verify-redesign-anything` starts with `Preconditions:` and uses labeled bullets that pair each user action with an exact command and observable result.
+3. `Driving it with verify-restyle-anything` starts with `Preconditions:` and uses labeled bullets that pair each user action with an exact command and observable result.
 4. `Gotchas` lists traps that can waste or invalidate a verification run.
 
 Keep implementation details out of the map. Name only user paths, stable handles, required state, commands, and observable proof.
@@ -53,5 +53,5 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [CSS rule injection](./css-rule-injection.md) — the extension applying matching rules to pages, cascade, zero-FOUC cache, and offline injection.
 - [Live sync and hot reload](./live-sync-hot-reload.md) — server-driven changes reaching open pages without reloads, plus external `.css` edits.
 - [Leader follower failover](./leader-follower-failover.md) — multi-process MCP sessions, forwarding, and leader takeover.
-- [Page inspection and screenshots](./page-inspection-and-screenshots.md) — `list_tabs`, scoped `inspect_dom`, computed styles and geometry, and quota-gated PNG capture with temporary tab activation and redesign suppression.
+- [Page inspection and screenshots](./page-inspection-and-screenshots.md) — `list_tabs`, scoped `inspect_dom`, computed styles and geometry, and quota-gated PNG capture with temporary tab activation and restyle suppression.
 - [Extension popup and side panel](./extension-popup-sidepanel.md) — the floating page control (pause/resume, drag, collapse, isolation, route and capture behavior), the real toolbar Popup (status, reconnect, origin and per-rule switches, Side Panel opening), and the Side Panel rule manager (grouped list with active-tab highlight, create/edit with live CSS preview, save with revisions, connected-only Restore and Undo, and delete tombstones).

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Start / stop / status for the Redesign Anything MCP server (leader).
+ * Start / stop / status for the Restyle Anything MCP server (leader).
  *
  * The server binary is the repo's own build (packages/mcp-server/dist/index.js)
  * started with a disposable --data-dir, exactly as an MCP client would launch
@@ -31,14 +31,14 @@ import {
 	waitUntilDead,
 } from "./lib-state.mjs";
 
-const START_READY_PATTERN = "Redesign Anything MCP server storage:";
+const START_READY_PATTERN = "Restyle Anything MCP server storage:";
 
 function checkPortFree() {
 	const owner = portOwner(BRIDGE_PORT);
 	if (owner !== null) {
 		fail(
 			`Port ${BRIDGE_PORT} is already owned by PID ${owner}; refusing to start. ` +
-				"Do NOT kill it yourself. It is either the user's live Redesign Anything " +
+				"Do NOT kill it yourself. It is either the user's live Restyle Anything " +
 				"MCP session or another verification run. Ask the user, or run " +
 				"`node server.mjs status`.",
 			{ owner, commandLine: processCommandLine(owner) },
@@ -96,7 +96,7 @@ async function start(argv) {
 		buffer += chunk;
 	});
 	while (Date.now() < deadline) {
-		if (process.env.REDESIGN_VERIFY_TRACE) {
+		if (process.env.RESTYLE_VERIFY_TRACE) {
 			process.stdout.write(
 				`[trace] t=${Date.now() - startedAt}ms bufLen=${buffer.length} exitCode=${child.exitCode} pidAlive=${child.pid ? true : false}\n`,
 			);

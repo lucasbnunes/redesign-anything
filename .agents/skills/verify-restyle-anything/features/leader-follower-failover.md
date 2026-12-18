@@ -14,7 +14,7 @@ Several MCP client sessions can run at once: the first process binds `127.0.0.1:
 - Every MCP client session is its own server process; users only see "it works" while leaders come and go.
 - Failover is invisible: rules created before a leader exit are still there afterwards.
 
-## Driving it with verify-redesign-anything
+## Driving it with verify-restyle-anything
 
 Preconditions:
 
@@ -25,7 +25,7 @@ Preconditions:
 - **Leader exit.** Run `scripts/server.mjs stop`. Confirm with `scripts/server.mjs status` that the port is free.
 - **Takeover by a fresh process.** Run `mcp-call.mjs --data-dir <dir> --out <evidence>/mcp-list-after-handover.json list_rules` — its process binds the now-free port, becomes leader, and answers from disk. Immediately run `scripts/server.mjs start` to install a persistent leader for the rest of the run.
 - **Durability.** The `list_rules` output after the handover contains every rule from before the leader exit, unchanged (ids, versions, timestamps).
-- **Idle-follower takeover.** Start a long-lived follower in the background: `node .agents/skills/verify-redesign-anything/scripts/mcp-call.mjs --data-dir <dir> --args-file .agents/skills/verify-redesign-anything/payloads/delete-rule.json --hold 30000 --pid-file <evidence>\follower.pid delete_rule` (use a disposable rule id). While it holds, stop the leader; after ~1 s check `netstat -ano | findstr :43120` — the LISTENING owner is the held follower's PID from the pid file.
+- **Idle-follower takeover.** Start a long-lived follower in the background: `node .agents/skills/verify-restyle-anything/scripts/mcp-call.mjs --data-dir <dir> --args-file .agents/skills/verify-restyle-anything/payloads/delete-rule.json --hold 30000 --pid-file <evidence>\follower.pid delete_rule` (use a disposable rule id). While it holds, stop the leader; after ~1 s check `netstat -ano | findstr :43120` — the LISTENING owner is the held follower's PID from the pid file.
 - **Port security.** Send an HTTP request with a browser origin: `node --input-type=module -e "const r=await fetch('http://127.0.0.1:43120/rpc',{headers:{Origin:'http://127.0.0.1:43121'}}); console.log(r.status)"`. Expected: `403`. Do not use a relative URL from the fixture page; it targets port 43121, not the bridge.
 - **Proof.** Record the port owner PID before and after the handover (status outputs), plus the rule list before/after.
 

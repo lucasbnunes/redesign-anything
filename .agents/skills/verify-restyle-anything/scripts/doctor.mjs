@@ -55,7 +55,7 @@ function main() {
 		const state = loadState();
 		const ours = state.leader?.pid === bridgeOwner && isAlive(bridgeOwner);
 		const commandLine = processCommandLine(bridgeOwner) ?? "unknown command line";
-		const isThisRepo = commandLine.includes("mcp-server") || commandLine.includes("redesign");
+		const isThisRepo = commandLine.includes("mcp-server") || commandLine.includes("restyle");
 		if (ours) {
 			check("bridge-port", true, `Port ${BRIDGE_PORT} owned by this skill's leader (PID ${bridgeOwner}).`);
 		} else {
@@ -64,7 +64,7 @@ function main() {
 				false,
 				`Port ${BRIDGE_PORT} is owned by PID ${bridgeOwner}: ${commandLine}. ` +
 					(isThisRepo
-						? "It is another Redesign Anything MCP session (possibly the user's live one). Do NOT kill it and do NOT drive through it — its leader owns its own data directory, so rule calls from this run would mutate the wrong store. Ask the user before stopping it."
+						? "It is another Restyle Anything MCP session (possibly the user's live one). Do NOT kill it and do NOT drive through it — its leader owns its own data directory, so rule calls from this run would mutate the wrong store. Ask the user before stopping it."
 						: "Unknown process. Do NOT drive or kill it."),
 			);
 		}
@@ -111,7 +111,7 @@ function main() {
 
 	// 5. Chrome.
 	const chrome = findChromeBinary();
-	check("chrome-binary", chrome !== null, chrome ?? "No chrome.exe found; set REDESIGN_VERIFY_CHROME.");
+	check("chrome-binary", chrome !== null, chrome ?? "No chrome.exe found; set RESTYLE_VERIFY_CHROME.");
 
 	const blocking = checks.filter((item) => item.blocking && !item.ok);
 	const report = {

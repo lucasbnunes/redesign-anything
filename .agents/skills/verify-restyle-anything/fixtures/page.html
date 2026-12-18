@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<title>Redesign Anything verification fixture</title>
+	<title>Restyle Anything verification fixture</title>
 	<script>
 		// First ordinary page script. The standalone `document_start` injector
 		// restores the cached rules before any page script runs, so this
@@ -10,8 +10,8 @@
 		// A loader-delayed injector leaves the list empty on a warm-cache load.
 		window.__verifyFirstScript = {
 			at: Math.round(performance.now()),
-			styleIds: [...document.querySelectorAll("style[data-redesign-id]")].map(
-				(element) => element.getAttribute("data-redesign-id"),
+			styleIds: [...document.querySelectorAll("style[data-restyle-id]")].map(
+				(element) => element.getAttribute("data-restyle-id"),
 			),
 		};
 	</script>
@@ -51,7 +51,7 @@
 		   declarations must lose against the host's own inline important
 		   styles. A verification run compares the computed host style with
 		   the untouched baseline to prove isolation. */
-		[data-redesign-anything-floating-toggle] {
+		[data-restyle-anything-floating-toggle] {
 			position: static !important;
 			display: none !important;
 			visibility: hidden !important;
@@ -214,8 +214,8 @@
 			window.__verifyWidgetHook = hook;
 
 			const ownedStyleState = () =>
-				[...document.querySelectorAll("style[data-redesign-id]")].map((element) => ({
-					id: element.getAttribute("data-redesign-id"),
+				[...document.querySelectorAll("style[data-restyle-id]")].map((element) => ({
+					id: element.getAttribute("data-restyle-id"),
 					disabled: element.disabled,
 				}));
 
@@ -225,7 +225,7 @@
 			};
 
 			// The content script dispatches capture events on the page window.
-			window.addEventListener("redesign-anything:capture-start", () => {
+			window.addEventListener("restyle-anything:capture-start", () => {
 				hook.starts += 1;
 				hook.visible = false;
 				hook.seenDuringCapture.push({
@@ -238,7 +238,7 @@
 				hook.log.push({ event: "start", at: Math.round(performance.now()) });
 			});
 
-			window.addEventListener("redesign-anything:capture-end", () => {
+			window.addEventListener("restyle-anything:capture-end", () => {
 				hook.ends += 1;
 				hook.visible = true;
 				document.documentElement.setAttribute("data-widget-visible", "true");
@@ -285,7 +285,7 @@
 			window.__verifyFloatingToggleLog = widgetLog;
 
 			const recordWidgetState = (event) => {
-				const host = document.querySelector("[data-redesign-anything-floating-toggle]");
+				const host = document.querySelector("[data-restyle-anything-floating-toggle]");
 				const ghost = host && host.shadowRoot
 					? host.shadowRoot.querySelector(".ghost")
 					: null;
@@ -315,7 +315,7 @@
 						for (const node of mutation.addedNodes) {
 							if (
 								node instanceof Element &&
-								node.hasAttribute("data-redesign-anything-floating-toggle")
+								node.hasAttribute("data-restyle-anything-floating-toggle")
 							) {
 								recordWidgetState("host-added");
 							}
@@ -323,7 +323,7 @@
 						for (const node of mutation.removedNodes) {
 							if (
 								node instanceof Element &&
-								node.hasAttribute("data-redesign-anything-floating-toggle")
+								node.hasAttribute("data-restyle-anything-floating-toggle")
 							) {
 								recordWidgetState("host-removed");
 							}
@@ -339,7 +339,7 @@
 
 			window.__verifyFloatingToggleProbe = () => {
 				const hosts = [
-					...document.querySelectorAll("[data-redesign-anything-floating-toggle]"),
+					...document.querySelectorAll("[data-restyle-anything-floating-toggle]"),
 				];
 				const host = hosts[0] ?? null;
 				const base = {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Launch Chrome with the built Redesign Anything extension and drive pages
+ * Launch Chrome with the built Restyle Anything extension and drive pages
  * over the DevTools protocol (no Playwright dependency needed).
  *
  * Usage:
@@ -986,7 +986,7 @@ async function dragByRole(state, options, out) {
  * independent of the page-side `__verifyFloatingToggleProbe` helper.
  */
 const WIDGET_PROBE_SCRIPT = `(() => {
-  const hosts = [...document.querySelectorAll("[data-redesign-anything-floating-toggle]")];
+  const hosts = [...document.querySelectorAll("[data-restyle-anything-floating-toggle]")];
   const host = hosts[0] ?? null;
   const base = { url: location.href, hostCount: hosts.length, present: host !== null };
   if (host === null) {
@@ -1081,7 +1081,7 @@ async function launch() {
 	const chrome = findChromeBinary();
 	if (!chrome) {
 		fail(
-			"No Chrome binary found. Set REDESIGN_VERIFY_CHROME to a chrome.exe path and retry.",
+			"No Chrome binary found. Set RESTYLE_VERIFY_CHROME to a chrome.exe path and retry.",
 		);
 	}
 	if (!fs.existsSync(path.join(extensionDistPath(), "manifest.json"))) {
@@ -1091,7 +1091,7 @@ async function launch() {
 	}
 
 	const runId = state.runId ?? newRunId();
-	const profileDir = path.join(os.tmpdir(), `redesign-verify-${runId}`, "chrome-profile");
+	const profileDir = path.join(os.tmpdir(), `restyle-verify-${runId}`, "chrome-profile");
 	fs.mkdirSync(profileDir, { recursive: true });
 
 	const child = spawn(
@@ -1202,8 +1202,8 @@ async function open(url) {
 }
 
 const PROBE_SCRIPT = `(() => {
-  const styles = [...document.querySelectorAll("style[data-redesign-id]")].map((s) => ({
-    id: s.getAttribute("data-redesign-id"),
+  const styles = [...document.querySelectorAll("style[data-restyle-id]")].map((s) => ({
+    id: s.getAttribute("data-restyle-id"),
     cssLength: (s.textContent || "").length,
   }));
   const probe = document.querySelector("[data-probe]");

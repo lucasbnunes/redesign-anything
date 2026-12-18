@@ -1,5 +1,5 @@
 /**
- * Shared helpers for the verify-redesign-anything skill scripts.
+ * Shared helpers for the verify-restyle-anything skill scripts.
  *
  * Everything here is dependency-free (Node built-ins only) so the skill runs
  * on any checkout with Node 22+.
@@ -19,7 +19,7 @@ export const BRIDGE_PORT = 43120;
 /** Loopback port used by the local fixture page server. */
 export const FIXTURE_PORT = 43121;
 /** localStorage key used by the content script's zero-FOUC cache. */
-export const CACHE_STORAGE_KEY = "__redesign_anything_cache__";
+export const CACHE_STORAGE_KEY = "__restyle_anything_cache__";
 
 export const STATE_FILE = path.join(SKILL_DIR, "state.json");
 export const EVIDENCE_DIR = path.join(SKILL_DIR, "evidence");
@@ -153,10 +153,10 @@ export function processCommandLine(pid) {
  * Locate a Chrome/Chromium binary that still honors `--load-extension`.
  *
  * Branded Google Chrome ignores `--load-extension` since v137, so Playwright's
- * Chromium builds are preferred. `REDESIGN_VERIFY_CHROME` always wins.
+ * Chromium builds are preferred. `RESTYLE_VERIFY_CHROME` always wins.
  */
 export function findChromeBinary() {
-	const candidates = [process.env.REDESIGN_VERIFY_CHROME].filter(Boolean);
+	const candidates = [process.env.RESTYLE_VERIFY_CHROME].filter(Boolean);
 
 	// Playwright's cached Chromium builds, newest version directory first.
 	const playwrightRoot = path.join(os.homedir(), "AppData", "Local", "ms-playwright");
@@ -197,7 +197,7 @@ export function extensionDistPath() {
 
 /** Default disposable data directory for a run. */
 export function defaultDataDir(runId) {
-	return path.join(os.tmpdir(), `redesign-verify-${runId}`, "data");
+	return path.join(os.tmpdir(), `restyle-verify-${runId}`, "data");
 }
 
 export function fail(message, extra = {}) {

@@ -1,4 +1,4 @@
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 
 /**
  * The attribute that marks a style element as owned by this extension.

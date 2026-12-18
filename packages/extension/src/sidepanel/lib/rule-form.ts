@@ -7,7 +7,7 @@
  * invalid draft cannot even reach the background, and the background repeats
  * the pattern check before it writes.
  */
-import type { PatternType, StyleRule } from "@redesign-anything/shared";
+import type { PatternType, StyleRule } from "@restyle-anything/shared";
 import type { UpsertRuleParams } from "../../user-control";
 import { isPatternValid } from "../../user-control/pattern";
 

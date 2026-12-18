@@ -10,7 +10,7 @@ import {
 	InspectDomParamsSchema,
 	ListTabsParamsSchema,
 	PreviewRuleParamsSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import type { RuleApplication } from "./application.js";
 import {
 	ListRulesParamsSchema,

@@ -1,4 +1,4 @@
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CACHE_STORAGE_KEY, readStyleCache } from "./cache";
 import { OWNED_STYLE_SELECTOR, REDESIGN_ID_ATTRIBUTE } from "./injector";

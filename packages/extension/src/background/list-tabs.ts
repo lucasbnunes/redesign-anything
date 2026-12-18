@@ -10,7 +10,7 @@ import {
 	type StyleRule,
 	selectActiveRules,
 	type TabDescriptor,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { BROWSER_ERROR_CODES, BrowserOperationError } from "./browser-errors";
 import type { RulesStorageAdapter } from "./storage";
 import type { BrowserTabsApiLike, ChromeTabLike } from "./types";

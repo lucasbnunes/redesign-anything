@@ -1,6 +1,6 @@
 import { mkdir, open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withCssRevision } from "../src/revisions.js";
 import {

@@ -12,7 +12,7 @@ import type {
 	GetComputedStylesResult,
 	InspectDomResult,
 	ListTabsResult,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { WebSocket } from "ws";
 import { delay } from "./helpers.js";
 

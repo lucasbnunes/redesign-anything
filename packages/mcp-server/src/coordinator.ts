@@ -19,7 +19,7 @@ import type {
 	ListTabsResult,
 	RuleSummary,
 	StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import type { RuleApplication } from "./application.js";
 import {
 	createFetchRpcSend,

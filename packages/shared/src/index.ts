@@ -1,5 +1,5 @@
 /**
- * Shared public API for Redesign Anything.
+ * Shared public API for Restyle Anything.
  *
  * Consumers import schemas, matching, and their inferred types from this entry
  * point and must not depend on internal file paths.

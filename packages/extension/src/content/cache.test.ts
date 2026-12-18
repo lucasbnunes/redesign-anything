@@ -1,5 +1,5 @@
-import type { StyleRule } from "@redesign-anything/shared";
-import { StyleRuleSchema } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
+import { StyleRuleSchema } from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	CACHE_STORAGE_KEY,

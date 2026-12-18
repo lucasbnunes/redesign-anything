@@ -4,7 +4,7 @@
  * Both locale and timezone are pinned so the expectations describe the
  * formatter contract instead of the machine running the suite.
  */
-import type { RuleRevision } from "@redesign-anything/shared";
+import type { RuleRevision } from "@restyle-anything/shared";
 import { describe, expect, it } from "vitest";
 import {
 	formatRevisionTimestamp,

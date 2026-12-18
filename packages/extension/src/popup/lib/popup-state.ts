@@ -11,7 +11,7 @@ import {
 	compareCascadeOrder,
 	matchesUrl,
 	type StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import type {
 	PopupChromeAdapter,
 	PopupChromeSnapshot,

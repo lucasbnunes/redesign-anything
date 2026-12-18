@@ -6,7 +6,7 @@ import {
 	type StyleRule,
 	trimRuleRevisions,
 	withCssRevision,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { describe, expect, it } from "vitest";
 
 const BASE_TIME = 1_700_000_000_000;

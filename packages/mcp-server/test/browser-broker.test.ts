@@ -5,7 +5,7 @@
  * correlation, disconnects, and payload budgets are exercised at the same
  * boundary production uses.
  */
-import type { ExtensionMessage, StyleRule } from "@redesign-anything/shared";
+import type { ExtensionMessage, StyleRule } from "@restyle-anything/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RuleApplication } from "../src/application.js";
 import { LoopbackBridge } from "../src/bridge.js";

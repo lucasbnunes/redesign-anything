@@ -1,6 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuleServiceOptions } from "../src/service.js";
 import { RuleService } from "../src/service.js";

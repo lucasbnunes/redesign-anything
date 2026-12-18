@@ -12,7 +12,7 @@ import {
 	type CaptureScreenshotParams,
 	type CaptureScreenshotResult,
 	PngBase64Schema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { BROWSER_ERROR_CODES, BrowserOperationError } from "./browser-errors";
 import type { ContentClient } from "./content-client";
 import type { BrowserTargetResolver } from "./target-resolver";

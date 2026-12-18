@@ -1,5 +1,5 @@
-import type { StyleRule } from "@redesign-anything/shared";
-import { selectActiveRules } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
+import { selectActiveRules } from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	CAPTURE_END_EVENT,

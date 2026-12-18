@@ -1,9 +1,9 @@
 {
-	"name": "@redesign-anything/extension",
+	"name": "@restyle-anything/extension",
 	"version": "0.2.2",
 	"private": true,
 	"type": "module",
-	"description": "Chrome Manifest V3 extension for Redesign Anything.",
+	"description": "Chrome Manifest V3 extension for Restyle Anything.",
 	"scripts": {
 		"dev": "vite",
 		"build": "tsc -b && vite build && node scripts/check-build.mjs",
@@ -23,7 +23,7 @@
 		"@heroui/react": "^3.2.7",
 		"@heroui/styles": "^3.2.7",
 		"@lezer/highlight": "^1.2.5",
-		"@redesign-anything/shared": "*",
+		"@restyle-anything/shared": "*",
 		"@uiw/codemirror-themes": "^4.25.14",
 		"react": "^19.2.4",
 		"react-dom": "^19.2.4",

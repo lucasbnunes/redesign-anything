@@ -6,7 +6,7 @@
  * plus the pause list, so the controller always acts on the latest records
  * instead of a caller snapshot.
  */
-import { type StyleRule, StyleRuleSchema } from "@redesign-anything/shared";
+import { type StyleRule, StyleRuleSchema } from "@restyle-anything/shared";
 import { parseRuleRecords, RULES_STORAGE_KEY } from "../background/storage";
 import type { StorageAreaLike } from "../background/types";
 

@@ -1,5 +1,5 @@
-import type { StyleRule } from "@redesign-anything/shared";
-import { selectActiveRules } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
+import { selectActiveRules } from "@restyle-anything/shared";
 import { Window } from "happy-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type CacheStorage, readStyleCache, writeStyleCache } from "./cache";

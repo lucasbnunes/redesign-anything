@@ -8,7 +8,7 @@
  * therefore travels the production path and both tabs consume the resulting
  * storage change.
  */
-import { PROTOCOL_VERSION, type StyleRule } from "@redesign-anything/shared";
+import { PROTOCOL_VERSION, type StyleRule } from "@restyle-anything/shared";
 import { Window } from "happy-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import {

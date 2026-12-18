@@ -16,7 +16,7 @@ import {
 	RpcResponseSchema,
 	type StyleRule,
 	withCssRevision,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import type { SyncFlushResult } from "../background/sync-controller";
 import {
 	type DeleteRuleResult,

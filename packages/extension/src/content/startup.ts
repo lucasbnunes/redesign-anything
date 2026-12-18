@@ -1,9 +1,9 @@
-import type { CssPreviewsRecord, StyleRule } from "@redesign-anything/shared";
+import type { CssPreviewsRecord, StyleRule } from "@restyle-anything/shared";
 import {
 	CssPreviewEntrySchema,
 	StyleRuleSchema,
 	selectActiveRules,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	type CacheScope,
 	type CacheStorage,

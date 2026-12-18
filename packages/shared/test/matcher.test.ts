@@ -1,5 +1,5 @@
-import type { PatternType, UrlMatchable } from "@redesign-anything/shared";
-import { matchesUrl } from "@redesign-anything/shared";
+import type { PatternType, UrlMatchable } from "@restyle-anything/shared";
+import { matchesUrl } from "@restyle-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 function rule(patternType: PatternType, urlPattern: string): UrlMatchable {

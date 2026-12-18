@@ -11,7 +11,7 @@
  * a known operation, and strict parameters. Every response is a bounded
  * success or a bounded structured error.
  */
-import { PatternTypeSchema, StyleRuleSchema } from "@redesign-anything/shared";
+import { PatternTypeSchema, StyleRuleSchema } from "@restyle-anything/shared";
 import { z } from "zod";
 import { USER_CONTROL_ERROR_CODES } from "./errors";
 

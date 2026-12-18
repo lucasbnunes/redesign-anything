@@ -3,7 +3,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { PreviewRuleParams, StyleRule } from "@redesign-anything/shared";
+import type { PreviewRuleParams, StyleRule } from "@restyle-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuleApplication } from "../src/application.js";
 import {

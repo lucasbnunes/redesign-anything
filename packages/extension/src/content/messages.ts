@@ -1,11 +1,11 @@
 import type {
 	GetComputedStylesResult,
 	InspectDomResult,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	GetComputedStylesParamsSchema,
 	InspectDomParamsSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { z } from "zod";
 import type {
 	CaptureSuppressionToken,

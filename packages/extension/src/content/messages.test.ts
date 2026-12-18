@@ -1,4 +1,4 @@
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { Window } from "happy-dom";
 import { beforeEach, describe, expect, it } from "vitest";
 import {

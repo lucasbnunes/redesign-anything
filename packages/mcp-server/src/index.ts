@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import type { RuleApplication } from "./application.js";
 import type { LoopbackBridge } from "./bridge.js";
 import { type RuleServerRole, RuleServerRuntime } from "./coordinator.js";

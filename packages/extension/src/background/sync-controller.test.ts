@@ -4,7 +4,7 @@ import {
 	createRuleSummary,
 	PROTOCOL_VERSION,
 	type StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CSS_PREVIEWS_STORAGE_KEY } from "./storage";
 import {

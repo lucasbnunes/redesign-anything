@@ -24,7 +24,7 @@ import {
 	ScreenshotResultSchema,
 	TabDescriptorSchema,
 	TabIdSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { describe, expect, it } from "vitest";
 
 /** The base64 encoding of a 1x1 PNG, used as the success fixture. */

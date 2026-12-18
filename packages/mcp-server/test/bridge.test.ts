@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionMessage, StyleRule } from "@redesign-anything/shared";
+import type { ExtensionMessage, StyleRule } from "@restyle-anything/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import type { RuleApplication } from "../src/application.js";

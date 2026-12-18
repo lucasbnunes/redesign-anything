@@ -1,5 +1,5 @@
-import type { StyleRule } from "@redesign-anything/shared";
-import { matchesUrl } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
+import { matchesUrl } from "@restyle-anything/shared";
 
 /** The current document URL and origin. */
 export interface FloatingControlLocation {

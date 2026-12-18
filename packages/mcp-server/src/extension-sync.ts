@@ -13,14 +13,14 @@ import type {
 	ExtensionMessage,
 	RuleSummary,
 	StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	compareRuleMetadata,
 	compareRules,
 	createRuleSummary,
 	PROTOCOL_VERSION,
 	reconcileRuleSummaries,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import type { RuleStorage } from "./storage.js";
 
 /**

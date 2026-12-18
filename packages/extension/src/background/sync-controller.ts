@@ -19,7 +19,7 @@ import {
 	reconcileRuleSummaries,
 	type StyleRule,
 	WebSocketMessageSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import type { BrowserRequestHandler } from "./browser-dispatch";
 import { BROWSER_ERROR_CODES } from "./browser-errors";
 import { ReconnectScheduler } from "./reconnect";

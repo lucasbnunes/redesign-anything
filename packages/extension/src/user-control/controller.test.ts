@@ -1,4 +1,4 @@
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { describe, expect, it } from "vitest";
 import type { SyncFlushResult } from "../background/sync-controller";
 import { type UserControlClock, UserControlController } from "./controller";

@@ -6,7 +6,7 @@
  * component, and integration tests exercise the same code the built Popup
  * runs.
  */
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import {
 	USER_CONTROL_RESPONSE_TYPE,
 	type UserControlClient,

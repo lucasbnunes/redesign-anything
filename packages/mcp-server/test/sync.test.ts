@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import {
 	canonicalRuleEncoding,
 	compareRules,
@@ -11,7 +11,7 @@ import {
 	StyleRuleSchema,
 	selectRuleWinner,
 	WebSocketMessageSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import type { RuleServerHandle } from "../src/index.js";

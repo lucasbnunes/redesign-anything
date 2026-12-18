@@ -17,7 +17,7 @@
 import { Button } from "@heroui/react/button";
 import { Spinner } from "@heroui/react/spinner";
 import { Switch } from "@heroui/react/switch";
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
 	useCallback,

@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, type StyleRule } from "@redesign-anything/shared";
+import { PROTOCOL_VERSION, type StyleRule } from "@restyle-anything/shared";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
 	OWNED_STYLE_SELECTOR,

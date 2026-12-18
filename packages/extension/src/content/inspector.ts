@@ -2,7 +2,7 @@ import type {
 	BoundingRect,
 	ComputedStyleEntry,
 	DomNode,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	DEFAULT_COMPUTED_STYLE_PROPERTIES,
 	DEFAULT_MAX_DOM_DEPTH,
@@ -11,7 +11,7 @@ import {
 	MAX_DOM_DEPTH,
 	MAX_DOM_NODES,
 	MAX_TEXT_PREVIEW_LENGTH,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 
 /**
  * Stable error codes the content listener maps to structured responses.

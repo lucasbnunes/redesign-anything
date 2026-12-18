@@ -1,10 +1,10 @@
-import type { DomNode } from "@redesign-anything/shared";
+import type { DomNode } from "@restyle-anything/shared";
 import {
 	countDomNodes,
 	DEFAULT_COMPUTED_STYLE_PROPERTIES,
 	MAX_DOM_NODES,
 	MAX_TEXT_PREVIEW_LENGTH,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	type ComputedStyleReader,

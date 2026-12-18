@@ -14,7 +14,7 @@
  * fetch that records the forwarded revert payload the leader's `/rpc` endpoint
  * would receive.
  */
-import { PROTOCOL_VERSION, type StyleRule } from "@redesign-anything/shared";
+import { PROTOCOL_VERSION, type StyleRule } from "@restyle-anything/shared";
 import { Window } from "happy-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import {

@@ -22,7 +22,7 @@ import type {
 	InspectDomResult,
 	ListTabsParams,
 	ListTabsResult,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	BrowserRequestIdSchema,
 	BrowserRequestMessageSchema,
@@ -31,7 +31,7 @@ import {
 	InspectDomResultSchema,
 	ListTabsResultSchema,
 	PROTOCOL_VERSION,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import type { ZodType } from "zod";
 import { systemTimers, type TimerApi } from "./timers.js";
 

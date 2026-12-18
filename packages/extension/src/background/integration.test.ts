@@ -5,7 +5,7 @@
  * content startup listens to, proving server updates reach a matching page
  * without a reload or a second DOM protocol.
  */
-import { PROTOCOL_VERSION, type StyleRule } from "@redesign-anything/shared";
+import { PROTOCOL_VERSION, type StyleRule } from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	OWNED_STYLE_SELECTOR,

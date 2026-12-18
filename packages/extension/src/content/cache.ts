@@ -2,7 +2,7 @@ import {
 	type StyleRule,
 	StyleRuleSchema,
 	selectActiveRules,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 
 /**
  * The single web-storage key that holds the synchronous startup cache.

@@ -4,7 +4,7 @@
  * The module owns two things: a small React control with Pause/Resume and
  * collapse state, and the mount adapter that creates one extension-owned host
  * with an open Shadow Root. All widget styles live inside that shadow root as
- * inline text, and the host itself is reset inline so page and redesign CSS
+ * inline text, and the host itself is reset inline so page and restyle CSS
  * cannot restyle, reposition, or stack over the control.
  *
  * This file is imported only through a dynamic import from the lifecycle
@@ -408,7 +408,7 @@ export function FloatingToggle({
 					<button
 						type="button"
 						className="pill"
-						aria-label="Expand redesign control"
+						aria-label="Expand restyle control"
 						onClick={() => {
 							setCollapsed(false);
 						}}
@@ -424,7 +424,7 @@ export function FloatingToggle({
 				) : (
 					<>
 						<span className="indicator" aria-hidden="true" />
-						<span className="label">Redesign</span>
+						<span className="label">Restyle</span>
 						<button
 							type="button"
 							className="action"
@@ -433,12 +433,12 @@ export function FloatingToggle({
 								void handleTogglePause();
 							}}
 						>
-							{paused ? "Resume redesign" : "Pause redesign"}
+							{paused ? "Resume restyle" : "Pause restyle"}
 						</button>
 						<button
 							type="button"
 							className="collapse"
-							aria-label="Collapse redesign control"
+							aria-label="Collapse restyle control"
 							onClick={() => {
 								setCollapsed(true);
 							}}

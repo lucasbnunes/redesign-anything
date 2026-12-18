@@ -677,7 +677,7 @@ export default function App({
 					/>
 					<div className="min-w-0">
 						<h1 className="text-base font-medium leading-tight">
-							Redesign Anything
+							Restyle Anything
 						</h1>
 						<p className="mt-0.5 text-xs text-muted">Rule manager</p>
 					</div>

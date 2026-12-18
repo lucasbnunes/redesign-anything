@@ -37,7 +37,7 @@ export const CONNECTED_LABEL = "Connected";
 export const OFFLINE_LABEL = "Offline — Local Mode";
 
 /** The accessible name of the origin master toggle. */
-export const ORIGIN_TOGGLE_LABEL = "Pause redesign on this site";
+export const ORIGIN_TOGGLE_LABEL = "Pause restyle on this site";
 
 /** The accessible name of the Side Panel action. */
 export const SIDE_PANEL_LABEL = "Open in Side Panel";
@@ -283,7 +283,7 @@ export default function App({
 						className="size-8 shrink-0"
 					/>
 					<h1 className="text-base font-medium leading-tight">
-						Redesign Anything
+						Restyle Anything
 					</h1>
 				</div>
 				{connected === null ? (
@@ -355,7 +355,7 @@ export default function App({
 					</h2>
 					<p className="text-muted">
 						This page cannot be controlled. Open a regular HTTP(S) page to pause
-						redesigns and manage its rules.
+						restyles and manage its rules.
 					</p>
 					<Button
 						size="sm"
@@ -397,8 +397,8 @@ export default function App({
 								</Switch.Control>
 								<span>
 									{originPaused
-										? "Redesigns paused on this site"
-										: "Redesigns active on this site"}
+										? "Restyles paused on this site"
+										: "Restyles active on this site"}
 								</span>
 							</Switch.Content>
 						</Switch>

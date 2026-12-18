@@ -310,7 +310,7 @@ afterEach(() => {
 function ruleA(overrides: Partial<StyleRule> = {}): StyleRule {
 	return makeRule({
 		id: "rule-a",
-		name: "Primary redesign",
+		name: "Primary restyle",
 		urlPattern: FIRST_URL,
 		patternType: "glob",
 		css: "body { color: red; }",
@@ -322,7 +322,7 @@ function ruleA(overrides: Partial<StyleRule> = {}): StyleRule {
 function ruleB(overrides: Partial<StyleRule> = {}): StyleRule {
 	return makeRule({
 		id: "rule-b",
-		name: "Secondary redesign",
+		name: "Secondary restyle",
 		urlPattern: `${ORIGIN}/*`,
 		patternType: "glob",
 		css: "body { background: black; }",

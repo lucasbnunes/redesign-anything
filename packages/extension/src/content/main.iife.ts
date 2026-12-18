@@ -1,5 +1,5 @@
 /**
- * Standalone content-script entry for Redesign Anything.
+ * Standalone content-script entry for Restyle Anything.
  *
  * The `.iife` filename convention makes CRXJS build this entry as one
  * synchronous IIFE file and reference it directly from the manifest, so the

@@ -34,7 +34,7 @@ import {
 
 const URL = "https://example.test/page";
 const ORIGIN = "https://example.test";
-const ORIGIN_LABEL = "Pause redesign on this site";
+const ORIGIN_LABEL = "Pause restyle on this site";
 const SIDE_PANEL_LABEL = "Open in Side Panel";
 
 interface Harness {

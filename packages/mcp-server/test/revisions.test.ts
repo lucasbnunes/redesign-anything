@@ -1,5 +1,5 @@
-import type { StyleRule } from "@redesign-anything/shared";
-import { applyCssPatch, MAX_RULE_REVISIONS } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
+import { applyCssPatch, MAX_RULE_REVISIONS } from "@restyle-anything/shared";
 import { describe, expect, it } from "vitest";
 import {
 	appendRuleRevision,

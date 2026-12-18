@@ -10,7 +10,7 @@
  * The writer is React-free so the debounce, the deduplication, and the
  * cancel-before-commit ordering are testable without rendering.
  */
-import type { CssPreviewEntry } from "@redesign-anything/shared";
+import type { CssPreviewEntry } from "@restyle-anything/shared";
 import type { SidePanelChromeAdapter } from "./chrome-adapter";
 
 /** The default quiet period before a draft reaches the page. */

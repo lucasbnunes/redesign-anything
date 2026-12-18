@@ -7,14 +7,14 @@ Gives MCP agents reliable PNG images of selected browser tabs while respecting C
 ## Requirements
 
 ### Requirement: Screenshot capture is available over stdio
-The MCP server SHALL expose `capture_screenshot` with an optional `tabId` and optional `disableRedesign`, validated inputs, and structured browser errors.
+The MCP server SHALL expose `capture_screenshot` with an optional `tabId` and optional `disableRestyle`, validated inputs, and structured browser errors.
 
 #### Scenario: Agent discovers screenshot capture
 - **WHEN** an MCP client connects over stdio and lists tools
 - **THEN** `capture_screenshot` is available with both optional input fields documented
 
 #### Scenario: Invalid screenshot input
-- **WHEN** a call supplies an invalid tab ID or redesign option
+- **WHEN** a call supplies an invalid tab ID or restyle option
 - **THEN** the call fails with a useful validation error without activating tabs, changing page state, or requesting a capture
 
 ### Requirement: Screenshots return rendered PNG images
@@ -70,15 +70,15 @@ Before capturing a background target, the extension SHALL record the previously 
 - **THEN** the capture avoids unnecessary tab activation and leaves the active tab unchanged
 
 ### Requirement: Temporary page controls produce clean comparisons
-Before capture, the extension SHALL hide the floating widget through its capture hook and, when `disableRedesign` is true, temporarily remove injected redesign presentation without changing stored rule or origin-pause settings.
+Before capture, the extension SHALL hide the floating widget through its capture hook and, when `disableRestyle` is true, temporarily remove injected restyle presentation without changing stored rule or origin-pause settings.
 
 #### Scenario: Normal redesigned capture
-- **WHEN** an agent captures with `disableRedesign` omitted or false
-- **THEN** injected redesign CSS remains active for the image and the floating widget is absent
+- **WHEN** an agent captures with `disableRestyle` omitted or false
+- **THEN** injected restyle CSS remains active for the image and the floating widget is absent
 
 #### Scenario: Before-redesign capture
-- **WHEN** an agent captures with `disableRedesign` set to true
-- **THEN** the image shows the page without extension redesign presentation while persisted rules and pause state remain unchanged
+- **WHEN** an agent captures with `disableRestyle` set to true
+- **THEN** the image shows the page without extension restyle presentation while persisted rules and pause state remain unchanged
 
 #### Scenario: Widget is not yet installed
 - **WHEN** the target page has no floating-widget capture hook

@@ -1,4 +1,4 @@
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createUserControlClient,
@@ -291,7 +291,7 @@ function fakeTimers(): ContentTimers {
 
 function request(operation: string, params: unknown, requestId: string) {
 	return {
-		type: "redesign-anything:content-request",
+		type: "restyle-anything:content-request",
 		requestId,
 		operation,
 		params,
@@ -311,20 +311,20 @@ beforeEach(() => {
 });
 
 describe("floating control pause integration", () => {
-	it("applies and removes redesign CSS through the storage listener path", async () => {
+	it("applies and removes restyle CSS through the storage listener path", async () => {
 		const { handle, ui, fixture } = startHarness();
 
 		await vi.waitFor(() => {
-			expect(buttonByName("Expand redesign control")).toBeDefined();
+			expect(buttonByName("Expand restyle control")).toBeDefined();
 		});
-		buttonByName("Expand redesign control").click();
+		buttonByName("Expand restyle control").click();
 		await vi.waitFor(() => {
-			expect(buttonByName("Pause redesign")).toBeDefined();
+			expect(buttonByName("Pause restyle")).toBeDefined();
 		});
 		expect(ownedStyles()).toHaveLength(1);
 		expect(fixture.state.rules).toEqual([RULE]);
 
-		buttonByName("Pause redesign").click();
+		buttonByName("Pause restyle").click();
 
 		await vi.waitFor(() => {
 			expect(ownedStyles()).toHaveLength(0);
@@ -339,10 +339,10 @@ describe("floating control pause integration", () => {
 		});
 
 		await vi.waitFor(() => {
-			expect(buttonByName("Resume redesign")).toBeDefined();
+			expect(buttonByName("Resume restyle")).toBeDefined();
 		});
 
-		buttonByName("Resume redesign").click();
+		buttonByName("Resume restyle").click();
 
 		await vi.waitFor(() => {
 			expect(ownedStyles()).toHaveLength(1);
@@ -398,7 +398,7 @@ describe("floating control capture integration", () => {
 
 		let acknowledged = false;
 		const pending = harness.runtime
-			.send(request("capture_prepare", { disableRedesign: false }, "prep-1"))
+			.send(request("capture_prepare", { disableRestyle: false }, "prep-1"))
 			.then((response) => {
 				acknowledged = true;
 				return response;
@@ -446,7 +446,7 @@ describe("floating control capture integration", () => {
 		});
 
 		const pending = harness.runtime.send(
-			request("capture_prepare", { disableRedesign: false }, "prep-1"),
+			request("capture_prepare", { disableRestyle: false }, "prep-1"),
 		);
 		await settle();
 		harness.frames.flush();

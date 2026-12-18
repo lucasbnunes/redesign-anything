@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import type { StyleRule } from "@redesign-anything/shared";
-import { normalizeCssNewlines } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
+import { normalizeCssNewlines } from "@restyle-anything/shared";
 import type { FSWatcher } from "chokidar";
 import { watch } from "chokidar";
 import { decodeRuleId } from "./storage.js";

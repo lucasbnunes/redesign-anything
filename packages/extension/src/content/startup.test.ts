@@ -1,9 +1,9 @@
-import type { StyleRule } from "@redesign-anything/shared";
-import { selectActiveRules } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
+import { selectActiveRules } from "@restyle-anything/shared";
 import { Window } from "happy-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type CacheStorage, readStyleCache, writeStyleCache } from "./cache";
-import { OWNED_STYLE_SELECTOR, REDESIGN_ID_ATTRIBUTE } from "./injector";
+import { OWNED_STYLE_SELECTOR, RESTYLE_ID_ATTRIBUTE } from "./injector";
 import type { ContentRuntimeListener } from "./messages";
 import {
 	type ChromeStorageLike,
@@ -49,7 +49,7 @@ function ownedStyles(): HTMLStyleElement[] {
 
 function ownedIds(): string[] {
 	return ownedStyles().map(
-		(element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE) ?? "",
+		(element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE) ?? "",
 	);
 }
 
@@ -151,9 +151,7 @@ describe("content startup", () => {
 		// The cache restoration is synchronous with startup.
 		expect(ownedIds()).toEqual(["rule-a"]);
 		expect(ownedCss()).toEqual(["body { color: cached; }"]);
-		expect(ownedStyles()[0]?.getAttribute(REDESIGN_ID_ATTRIBUTE)).toBe(
-			"rule-a",
-		);
+		expect(ownedStyles()[0]?.getAttribute(RESTYLE_ID_ATTRIBUTE)).toBe("rule-a");
 		expect(document.querySelector("#crxjs-app")).toBeNull();
 
 		chrome.resolve(
@@ -204,7 +202,7 @@ describe("content startup", () => {
 		expect(ownedCss()).toEqual(expected.map((rule) => rule.css));
 		expect(
 			ownedStyles().map((element) =>
-				element.getAttribute(REDESIGN_ID_ATTRIBUTE),
+				element.getAttribute(RESTYLE_ID_ATTRIBUTE),
 			),
 		).toEqual(expected.map((rule) => rule.id));
 
@@ -213,7 +211,7 @@ describe("content startup", () => {
 		expect(
 			order
 				.slice(-expected.length)
-				.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+				.map((element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE)),
 		).toEqual(expected.map((rule) => rule.id));
 
 		// No duplicate rule element survives.
@@ -314,7 +312,7 @@ describe("content startup", () => {
 		});
 
 		const element = root.querySelector<HTMLStyleElement>(OWNED_STYLE_SELECTOR);
-		expect(element?.getAttribute(REDESIGN_ID_ATTRIBUTE)).toBe("rule-a");
+		expect(element?.getAttribute(RESTYLE_ID_ATTRIBUTE)).toBe("rule-a");
 		expect(element?.textContent).toBe("body { color: deferred; }");
 
 		handle.dispose();

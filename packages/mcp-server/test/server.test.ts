@@ -3,7 +3,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { PreviewRuleParams, StyleRule } from "@redesign-anything/shared";
+import type { PreviewRuleParams, StyleRule } from "@restyle-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuleApplication } from "../src/application.js";
 import {
@@ -54,7 +54,7 @@ afterEach(async () => {
 });
 
 async function createFixture(now?: number): Promise<Fixture> {
-	const dataDir = await createTempDir("redesign-server-");
+	const dataDir = await createTempDir("restyle-server-");
 	const storage = await RuleStorage.open({ dataDir });
 	const service = new RuleService(
 		storage,
@@ -686,7 +686,7 @@ describe("follower RPC forwarding", () => {
 
 describe("startRuleServer wiring", () => {
 	it("commits external stylesheet edits through the rule service", async () => {
-		const dataDir = await createTempDir("redesign-wiring-");
+		const dataDir = await createTempDir("restyle-wiring-");
 		const onCommitted = vi.fn();
 		const handle = await startRuleServer({
 			dataDir,
@@ -813,7 +813,7 @@ describe("MCP browser tool results", () => {
 
 		const result = (await client.callTool({
 			name: "capture_screenshot",
-			arguments: { disableRedesign: true },
+			arguments: { disableRestyle: true },
 		})) as CallToolResult;
 
 		expect(result.isError).toBeFalsy();
@@ -826,7 +826,7 @@ describe("MCP browser tool results", () => {
 		expect(result.structuredContent).toBeUndefined();
 		expect(calls[0]).toEqual({
 			operation: "capture_screenshot",
-			params: { disableRedesign: true },
+			params: { disableRestyle: true },
 		});
 	});
 
@@ -921,7 +921,7 @@ describe("browser tool follower forwarding", () => {
 		expect(await follower.getComputedStyles({ selector: "#hero" })).toEqual(
 			computedStylesResult(),
 		);
-		expect(await follower.captureScreenshot({ disableRedesign: true })).toEqual(
+		expect(await follower.captureScreenshot({ disableRestyle: true })).toEqual(
 			screenshotResult(),
 		);
 
@@ -975,7 +975,7 @@ describe("browser tool follower forwarding", () => {
 		);
 
 		await expect(
-			follower.captureScreenshot({ disableRedesign: false }),
+			follower.captureScreenshot({ disableRestyle: false }),
 		).rejects.toMatchObject({
 			code: "capture_timeout",
 			message: "The paint barrier did not complete",

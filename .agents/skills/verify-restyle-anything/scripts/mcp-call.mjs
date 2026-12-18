@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * One-shot MCP tool call against a Redesign Anything MCP server process.
+ * One-shot MCP tool call against a Restyle Anything MCP server process.
  *
  * Spawns the repo's built server binary with the given --data-dir, performs a
  * full MCP handshake over stdio, calls one tool, prints the result as JSON,
@@ -272,7 +272,7 @@ async function callTool({ dataDir, tool, args, holdMs, pidFile, out, imageOut })
 		const init = await request("initialize", {
 			protocolVersion: PROTOCOL_VERSION,
 			capabilities: {},
-			clientInfo: { name: "redesign-anything-verify", version: "1.0.0" },
+			clientInfo: { name: "restyle-anything-verify", version: "1.0.0" },
 		});
 		if (init.error) {
 			finish({ ok: false, error: "initialize rejected", detail: init.error }, 2);

@@ -2,7 +2,7 @@ import {
 	applyCssPatch,
 	countLiteralOccurrences,
 	normalizeCssNewlines,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { describe, expect, it } from "vitest";
 
 describe("normalizeCssNewlines", () => {

@@ -12,11 +12,11 @@ import type {
 	CssPreviewEntry,
 	CssPreviewsRecord,
 	StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	CssPreviewsRecordSchema,
 	StyleRuleSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 
 /** The extension-storage key that holds every stored rule. */
 export const RULES_STORAGE_KEY = "rules";

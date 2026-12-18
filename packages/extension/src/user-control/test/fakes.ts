@@ -5,7 +5,7 @@
  * the same code paths the background uses while controlling reads, writes,
  * and failures deterministically.
  */
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import type { UserControlState, UserControlStorage } from "../storage";
 
 /** The storage key a fake write touched. */

@@ -5,11 +5,11 @@
  * content startup listens to, proving server updates reach a matching page
  * without a reload or a second DOM protocol.
  */
-import { PROTOCOL_VERSION, type StyleRule } from "@redesign-anything/shared";
+import { PROTOCOL_VERSION, type StyleRule } from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	OWNED_STYLE_SELECTOR,
-	REDESIGN_ID_ATTRIBUTE,
+	RESTYLE_ID_ATTRIBUTE,
 } from "../content/injector";
 import { type ChromeStorageLike, startContentScript } from "../content/startup";
 import { createSyncController } from "./sync-controller";
@@ -39,7 +39,7 @@ function ownedIds(): string[] {
 		document.documentElement.querySelectorAll<HTMLStyleElement>(
 			OWNED_STYLE_SELECTOR,
 		),
-	).map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE) ?? "");
+	).map((element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE) ?? "");
 }
 
 function ownedCss(): string[] {

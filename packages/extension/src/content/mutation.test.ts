@@ -1,7 +1,7 @@
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { writeStyleCache } from "./cache";
-import { OWNED_STYLE_SELECTOR, REDESIGN_ID_ATTRIBUTE } from "./injector";
+import { OWNED_STYLE_SELECTOR, RESTYLE_ID_ATTRIBUTE } from "./injector";
 import {
 	type ChromeStorageLike,
 	PAUSED_ORIGINS_STORAGE_KEY,
@@ -35,7 +35,7 @@ function ownedStyles(root: ParentNode = document): HTMLStyleElement[] {
 
 function ownedIds(root: ParentNode = document): string[] {
 	return ownedStyles(root).map(
-		(element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE) ?? "",
+		(element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE) ?? "",
 	);
 }
 
@@ -94,7 +94,7 @@ describe("document mutation observation", () => {
 		});
 
 		const removed = ownedStyles()[0];
-		expect(removed?.getAttribute(REDESIGN_ID_ATTRIBUTE)).toBe("rule-a");
+		expect(removed?.getAttribute(RESTYLE_ID_ATTRIBUTE)).toBe("rule-a");
 		removed?.remove();
 
 		await vi.waitFor(() => {
@@ -112,7 +112,7 @@ describe("document mutation observation", () => {
 		expect(
 			children
 				.slice(-2)
-				.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+				.map((element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE)),
 		).toEqual(["rule-a", "rule-b"]);
 
 		handle.dispose();
@@ -134,7 +134,7 @@ describe("document mutation observation", () => {
 			expect(
 				children
 					.slice(-2)
-					.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+					.map((element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE)),
 			).toEqual(["rule-a", "rule-b"]);
 			expect(children.at(-3)).toBe(hostStyle);
 		});
@@ -148,7 +148,7 @@ describe("document mutation observation", () => {
 			expect(
 				children
 					.slice(-2)
-					.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+					.map((element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE)),
 			).toEqual(["rule-a", "rule-b"]);
 			expect(children.at(-3)).toBe(hostLink);
 			expect(children.at(-4)).toBe(hostStyle);
@@ -245,7 +245,7 @@ describe("document mutation observation", () => {
 			expect(
 				children
 					.slice(-2)
-					.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+					.map((element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE)),
 			).toEqual(["rule-a", "rule-b"]);
 			expect(children.at(-3)).toBe(hostStyle);
 		});

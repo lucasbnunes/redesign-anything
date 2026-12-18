@@ -2,14 +2,14 @@ import type {
 	CascadeRule,
 	PatternType,
 	StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	compareCascadeOrder,
 	isActiveRule,
 	matchesUrl,
 	patternTier,
 	selectActiveRules,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { describe, expect, it } from "vitest";
 
 const URL_UNDER_TEST = "https://example.com/team/settings?tab=profile#section";

@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 async function createDataDir(): Promise<string> {
-	const directory = await mkdtemp(join(tmpdir(), "redesign-browser-forward-"));
+	const directory = await mkdtemp(join(tmpdir(), "restyle-browser-forward-"));
 	directories.push(directory);
 	return directory;
 }
@@ -90,7 +90,7 @@ describe("browser operations through a follower", () => {
 		expect(await forwardedStyles).toEqual(computedStylesResult());
 
 		const forwardedImage = follower.application.captureScreenshot({
-			disableRedesign: true,
+			disableRestyle: true,
 		});
 		const imageRequest = await extension.waitForRequest(
 			(request) => request.operation === "capture_screenshot",
@@ -176,7 +176,7 @@ describe("browser operations through a follower", () => {
 		expect(later.bridge).toBeUndefined();
 
 		const forwarded = later.application.captureScreenshot({
-			disableRedesign: false,
+			disableRestyle: false,
 		});
 		const forwardedRequest = await reconnected.waitForRequest(
 			(request) => request.operation === "capture_screenshot",

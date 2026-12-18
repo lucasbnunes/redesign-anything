@@ -134,7 +134,7 @@ describe("registerUserControlRuntime", () => {
 		});
 
 		const [listener] = chrome.messageEvent.listeners;
-		expect(listener?.({ type: "redesign-anything:content-request" }, {})).toBe(
+		expect(listener?.({ type: "restyle-anything:content-request" }, {})).toBe(
 			undefined,
 		);
 		expect(handled).toBe(0);

@@ -14,8 +14,8 @@
  */
 import { Button } from "@heroui/react/button";
 import { Switch } from "@heroui/react/switch";
-import type { PatternType, RuleRevision } from "@redesign-anything/shared";
-import { MAX_RULE_REVISIONS } from "@redesign-anything/shared";
+import type { PatternType, RuleRevision } from "@restyle-anything/shared";
+import { MAX_RULE_REVISIONS } from "@restyle-anything/shared";
 import CssCodeEditor from "./CssCodeEditor";
 import { revisionOptionLabel } from "./lib/revision-time";
 import type { RuleDraft } from "./lib/rule-form";

@@ -5,7 +5,7 @@
  * correlation, disconnects, and payload budgets are exercised at the same
  * boundary production uses.
  */
-import type { ExtensionMessage, StyleRule } from "@redesign-anything/shared";
+import type { ExtensionMessage, StyleRule } from "@restyle-anything/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RuleApplication } from "../src/application.js";
 import { LoopbackBridge } from "../src/bridge.js";
@@ -171,7 +171,7 @@ describe("browser broker over the bridge", () => {
 			code: "ambiguous_extension",
 		});
 		await expect(
-			bridge.browser.captureScreenshot({ disableRedesign: false }),
+			bridge.browser.captureScreenshot({ disableRestyle: false }),
 		).rejects.toMatchObject({ code: "ambiguous_extension" });
 
 		// Neither peer may receive a request; selection is never by insertion
@@ -227,7 +227,7 @@ describe("browser broker over the bridge", () => {
 		const { bridge } = await startBridge();
 		const extension = await openExtension(bridge.extensionUrl);
 
-		const capture = bridge.browser.captureScreenshot({ disableRedesign: true });
+		const capture = bridge.browser.captureScreenshot({ disableRestyle: true });
 		const request = await extension.waitForRequest();
 		extension.respondError(
 			request.requestId,
@@ -268,7 +268,7 @@ describe("browser broker over the bridge", () => {
 		expect(bridge.browser.pendingCount).toBe(0);
 
 		const healthy = bridge.browser.captureScreenshot({
-			disableRedesign: false,
+			disableRestyle: false,
 		});
 		const secondRequest = await extension.waitForRequest(
 			(request) => request.requestId !== firstRequest.requestId,
@@ -378,7 +378,7 @@ describe("browser broker over the bridge", () => {
 
 		const extension = await openExtension(bridge.extensionUrl);
 		const capture = bridge.browser.captureScreenshot({
-			disableRedesign: false,
+			disableRestyle: false,
 		});
 		const request = await extension.waitForRequest();
 		extension.respondResult(request, screenshotResult(PNG_DATA));

@@ -9,7 +9,7 @@
 import {
 	PROTOCOL_VERSION,
 	WebSocketMessageSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { type RawData, WebSocket } from "ws";
 import {
 	DEFAULT_KEEPALIVE_INTERVAL_MS,

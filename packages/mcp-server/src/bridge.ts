@@ -14,12 +14,12 @@ import type {
 	RpcErrorResponse,
 	RpcResponse,
 	StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	ExtensionMessageSchema,
 	FollowerMessageSchema,
 	PROTOCOL_VERSION,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { type RawData, WebSocket, WebSocketServer } from "ws";
 import { handleRpcRequest, type RuleApplication } from "./application.js";
 import {

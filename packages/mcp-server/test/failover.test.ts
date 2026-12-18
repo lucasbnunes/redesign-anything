@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 async function createDataDir(): Promise<string> {
-	const directory = await mkdtemp(join(tmpdir(), "redesign-failover-"));
+	const directory = await mkdtemp(join(tmpdir(), "restyle-failover-"));
 	directories.push(directory);
 	return directory;
 }

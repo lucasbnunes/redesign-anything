@@ -16,7 +16,7 @@ import {
 	type BrowserSuccessResponseMessage,
 	PROTOCOL_VERSION,
 	type RpcError,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	BROWSER_ERROR_CODES,
 	BrowserOperationError,

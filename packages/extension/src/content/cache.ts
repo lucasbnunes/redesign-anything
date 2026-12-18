@@ -2,7 +2,7 @@ import {
 	type StyleRule,
 	StyleRuleSchema,
 	selectActiveRules,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 
 /**
  * The single web-storage key that holds the synchronous startup cache.
@@ -11,7 +11,7 @@ import {
  * origin-scoped. Its `origin` field is a second guard against stale or copied
  * payloads.
  */
-export const CACHE_STORAGE_KEY = "__redesign_anything_cache__";
+export const CACHE_STORAGE_KEY = "__restyle_anything_cache__";
 
 /** The only cache payload version this module accepts. */
 export const CACHE_VERSION = 1;

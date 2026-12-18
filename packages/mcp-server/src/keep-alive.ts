@@ -6,7 +6,7 @@
  * schemas. A peer that fails to answer one ping is considered stale and its
  * socket is terminated.
  */
-import { PROTOCOL_VERSION } from "@redesign-anything/shared";
+import { PROTOCOL_VERSION } from "@restyle-anything/shared";
 import { systemTimers, type TimerApi } from "./timers.js";
 
 /**

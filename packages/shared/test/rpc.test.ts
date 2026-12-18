@@ -13,7 +13,7 @@ import {
 	RuleSummarySchema,
 	StyleRuleSchema,
 	WebSocketMessageSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { describe, expect, it } from "vitest";
 
 const BASE_TIME = 1_700_000_000_000;
@@ -520,7 +520,7 @@ function validBrowserRequests(): Record<string, unknown>[] {
 			type: "browser-request",
 			requestId: REQUEST_ID,
 			operation: "capture_screenshot",
-			params: { disableRedesign: true },
+			params: { disableRestyle: true },
 		},
 	];
 }

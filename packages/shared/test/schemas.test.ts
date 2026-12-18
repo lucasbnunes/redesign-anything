@@ -2,7 +2,7 @@ import {
 	MAX_RULE_REVISIONS,
 	RuleRevisionSchema,
 	StyleRuleSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { describe, expect, it } from "vitest";
 
 /** A complete, valid rule fixture used as the base for malformed variants. */
@@ -39,7 +39,7 @@ function validRevision(): Record<string, unknown> {
 
 describe("PatternTypeSchema", () => {
 	it("is exposed through the package entry point", async () => {
-		const { PatternTypeSchema } = await import("@redesign-anything/shared");
+		const { PatternTypeSchema } = await import("@restyle-anything/shared");
 		expect(PatternTypeSchema.options).toEqual([
 			"urlpattern",
 			"glob",

@@ -1,7 +1,7 @@
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CACHE_STORAGE_KEY, readStyleCache } from "./cache";
-import { OWNED_STYLE_SELECTOR, REDESIGN_ID_ATTRIBUTE } from "./injector";
+import { OWNED_STYLE_SELECTOR, RESTYLE_ID_ATTRIBUTE } from "./injector";
 import {
 	type ChromeStorageLike,
 	PAUSED_ORIGINS_STORAGE_KEY,
@@ -67,7 +67,7 @@ function ownedStyles(): HTMLStyleElement[] {
 
 function ownedIds(): string[] {
 	return ownedStyles().map(
-		(element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE) ?? "",
+		(element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE) ?? "",
 	);
 }
 
@@ -248,7 +248,7 @@ describe("same-document navigation reconciliation", () => {
 		expect(
 			children
 				.slice(-3)
-				.map((element) => element.getAttribute(REDESIGN_ID_ATTRIBUTE)),
+				.map((element) => element.getAttribute(RESTYLE_ID_ATTRIBUTE)),
 		).toEqual(["rule-shared", "rule-b", "rule-new"]);
 
 		const cache = readStyleCache({

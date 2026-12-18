@@ -2,7 +2,7 @@
  * Floating-control UI entry.
  *
  * This module runs as a separate `document_idle` content script. It registers
- * for the injector entry's `redesign-anything:control-state` events first and
+ * for the injector entry's `restyle-anything:control-state` events first and
  * then asks for the current state once, so a late start still receives the
  * latest eligibility state. Every later event drives the mounted control
  * directly.

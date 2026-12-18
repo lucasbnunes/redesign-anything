@@ -6,7 +6,7 @@
  * mutation assertion checks the bridge call instead of an optimistic render.
  */
 
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -34,7 +34,7 @@ import {
 
 const URL = "https://example.test/page";
 const ORIGIN = "https://example.test";
-const ORIGIN_LABEL = "Pause redesign on this site";
+const ORIGIN_LABEL = "Pause restyle on this site";
 const SIDE_PANEL_LABEL = "Open in Side Panel";
 
 interface Harness {

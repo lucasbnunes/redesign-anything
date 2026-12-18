@@ -154,7 +154,7 @@ async function update(
 }
 
 async function expandControl(shadow: ShadowRoot): Promise<void> {
-	await activate(buttonByName(shadow, "Expand redesign control"));
+	await activate(buttonByName(shadow, "Expand restyle control"));
 }
 
 function pillLogo(shadow: ShadowRoot): HTMLImageElement {
@@ -304,7 +304,7 @@ describe("floating toggle pause action", () => {
 		const { shadow } = await mount({ origin, bridge });
 		await expandControl(shadow);
 
-		const action = buttonByName(shadow, "Pause redesign");
+		const action = buttonByName(shadow, "Pause restyle");
 		await act(async () => {
 			action.dispatchEvent(
 				new MouseEvent("click", { bubbles: true, cancelable: true }),
@@ -316,7 +316,7 @@ describe("floating toggle pause action", () => {
 		expect(surface(shadow).getAttribute("data-pending")).toBe("true");
 		expect(surface(shadow).getAttribute("aria-busy")).toBe("true");
 		// The label still reflects the authoritative state.
-		expect(buttonByName(shadow, "Pause redesign")).toBe(action);
+		expect(buttonByName(shadow, "Pause restyle")).toBe(action);
 
 		await act(async () => {
 			resolveRequest(successResponse(origin, true));
@@ -324,19 +324,19 @@ describe("floating toggle pause action", () => {
 		});
 
 		expect(action.disabled).toBe(false);
-		expect(buttonByName(shadow, "Pause redesign")).toBe(action);
+		expect(buttonByName(shadow, "Pause restyle")).toBe(action);
 	});
 
 	it("follows the authoritative paused state fed by the lifecycle manager", async () => {
 		const { shadow, handle } = await mount({ paused: false });
 		await expandControl(shadow);
-		const action = buttonByName(shadow, "Pause redesign");
+		const action = buttonByName(shadow, "Pause restyle");
 
 		await activate(action);
-		expect(buttonByName(shadow, "Pause redesign")).toBe(action);
+		expect(buttonByName(shadow, "Pause restyle")).toBe(action);
 
 		await update(handle, true);
-		const resume = buttonByName(shadow, "Resume redesign");
+		const resume = buttonByName(shadow, "Resume restyle");
 		expect(hostStyle(handle, "left")).not.toBe("");
 
 		await activate(resume);
@@ -353,17 +353,17 @@ describe("floating toggle pause action", () => {
 		const { shadow, handle } = await mount({ bridge });
 		await expandControl(shadow);
 
-		await activate(buttonByName(shadow, "Pause redesign"));
+		await activate(buttonByName(shadow, "Pause restyle"));
 
 		const alert = shadow.querySelector('[role="alert"]');
 		expect(alert?.textContent).toBe(FLOATING_TOGGLE_ERROR_MESSAGE);
-		expect(buttonByName(shadow, "Pause redesign")).toBeDefined();
+		expect(buttonByName(shadow, "Pause restyle")).toBeDefined();
 		expect(bridge.calls).toEqual([{ origin: ORIGIN, paused: true }]);
 
 		// A corrected authoritative refresh clears the stale error.
 		await update(handle, true);
 		expect(shadow.querySelector('[role="alert"]')).toBeNull();
-		expect(buttonByName(shadow, "Resume redesign")).toBeDefined();
+		expect(buttonByName(shadow, "Resume restyle")).toBeDefined();
 	});
 });
 
@@ -433,7 +433,7 @@ describe("floating toggle dragging", () => {
 	it("distinguishes a small press from a completed drag", async () => {
 		const { shadow, bridge } = await mount();
 		await expandControl(shadow);
-		const action = buttonByName(shadow, "Pause redesign");
+		const action = buttonByName(shadow, "Pause restyle");
 
 		await pointer(shadow, "pointerdown", 400, 400);
 		await pointer(
@@ -458,7 +458,7 @@ describe("floating toggle dragging", () => {
 	it("keeps buttons keyboard operable", async () => {
 		const { shadow, bridge } = await mount();
 		await expandControl(shadow);
-		const action = buttonByName(shadow, "Pause redesign");
+		const action = buttonByName(shadow, "Pause restyle");
 
 		expect(action.tagName).toBe("BUTTON");
 
@@ -586,14 +586,14 @@ describe("floating toggle minimized default", () => {
 		const { shadow, handle } = await mount();
 
 		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
-		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+		expect(buttonByName(shadow, "Expand restyle control")).toBeDefined();
 		expect(shadow.querySelector(".action")).toBeNull();
-		expect(shadow.querySelector('[aria-label="Pause redesign"]')).toBeNull();
+		expect(shadow.querySelector('[aria-label="Pause restyle"]')).toBeNull();
 		expect(
 			Array.from(shadow.querySelectorAll("button")).some(
 				(candidate) =>
-					candidate.textContent?.trim() === "Pause redesign" ||
-					candidate.textContent?.trim() === "Resume redesign",
+					candidate.textContent?.trim() === "Pause restyle" ||
+					candidate.textContent?.trim() === "Resume restyle",
 			),
 		).toBe(false);
 	});
@@ -604,7 +604,7 @@ describe("floating toggle minimized default", () => {
 		await update(handle, true);
 
 		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
-		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+		expect(buttonByName(shadow, "Expand restyle control")).toBeDefined();
 		expect(shadow.querySelector(".action")).toBeNull();
 		expect(bridge.calls).toHaveLength(0);
 		expect(window.localStorage.length).toBe(0);
@@ -645,7 +645,7 @@ describe("floating toggle minimized logo", () => {
 		await update(handle, true);
 
 		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
-		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+		expect(buttonByName(shadow, "Expand restyle control")).toBeDefined();
 		expect(pillLogoSrc(shadow)).toBe(iconCoreLogo);
 
 		await update(handle, false);
@@ -660,13 +660,13 @@ describe("floating toggle minimized logo", () => {
 
 		expect(shadow.querySelector(".surface .indicator")).not.toBeNull();
 		expect(shadow.querySelector(".pill-logo")).toBeNull();
-		expect(buttonByName(shadow, "Pause redesign")).toBeDefined();
+		expect(buttonByName(shadow, "Pause restyle")).toBeDefined();
 
 		await update(handle, true);
 
 		expect(shadow.querySelector(".surface .indicator")).not.toBeNull();
 		expect(shadow.querySelector(".pill-logo")).toBeNull();
-		expect(buttonByName(shadow, "Resume redesign")).toBeDefined();
+		expect(buttonByName(shadow, "Resume restyle")).toBeDefined();
 	});
 
 	it("sizes the pill logo and leaves the expanded indicator rules unchanged in the stylesheet", async () => {
@@ -691,28 +691,28 @@ describe("floating toggle collapse", () => {
 
 		// The control starts collapsed; expanding is the first transition.
 		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
-		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+		expect(buttonByName(shadow, "Expand restyle control")).toBeDefined();
 
 		await expandControl(shadow);
 
 		expect(handle.host.getAttribute("data-collapsed")).toBe("false");
-		expect(buttonByName(shadow, "Pause redesign")).toBeDefined();
+		expect(buttonByName(shadow, "Pause restyle")).toBeDefined();
 
-		await activate(buttonByName(shadow, "Collapse redesign control"));
+		await activate(buttonByName(shadow, "Collapse restyle control"));
 
 		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
-		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+		expect(buttonByName(shadow, "Expand restyle control")).toBeDefined();
 		expect(shadow.querySelector(".action")).toBeNull();
 
 		// Authoritative refreshes preserve the current-document presentation.
 		await update(handle, true);
 		expect(handle.host.getAttribute("data-collapsed")).toBe("true");
-		expect(buttonByName(shadow, "Expand redesign control")).toBeDefined();
+		expect(buttonByName(shadow, "Expand restyle control")).toBeDefined();
 
-		await activate(buttonByName(shadow, "Expand redesign control"));
+		await activate(buttonByName(shadow, "Expand restyle control"));
 
 		expect(handle.host.getAttribute("data-collapsed")).toBe("false");
-		expect(buttonByName(shadow, "Resume redesign")).toBeDefined();
+		expect(buttonByName(shadow, "Resume restyle")).toBeDefined();
 		expect(bridge.calls).toHaveLength(0);
 		expect(window.localStorage.length).toBe(0);
 	});

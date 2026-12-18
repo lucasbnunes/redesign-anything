@@ -1,15 +1,15 @@
 ---
-name: verify-redesign-anything
-description: Launch and verify Redesign Anything end to end — the Chrome MV3 extension and its MCP rule server. Use whenever a task needs to prove this repo's real behavior (rule creation, CSS injection into pages, live sync, failover, persistence) in a running app, or when asked to smoke test / verify the extension or MCP server.
+name: verify-restyle-anything
+description: Launch and verify Restyle Anything end to end — the Chrome MV3 extension and its MCP rule server. Use whenever a task needs to prove this repo's real behavior (rule creation, CSS injection into pages, live sync, failover, persistence) in a running app, or when asked to smoke test / verify the extension or MCP server.
 ---
 
-# Verify Redesign Anything
+# Verify Restyle Anything
 
 ## The app and its surfaces
 
-Redesign Anything is a Chrome Manifest V3 extension plus an MCP server. The user asks an MCP-capable agent to redesign a web page; the agent creates/updates CSS rules through the MCP server's eight rule tools (`list_rules`, `get_rule`, `upsert_rule`, `patch_rule_css`, `toggle_rule`, `delete_rule`, `revert_rule`, `preview_rule`), inspects the page and captures images with four browser tools (`list_tabs`, `inspect_dom`, `get_computed_styles`, `capture_screenshot`); the server persists rules to disk and broadcasts them; the extension applies matching rules to pages, including offline.
+Restyle Anything is a Chrome Manifest V3 extension plus an MCP server. The user asks an MCP-capable agent to restyle a web page; the agent creates/updates CSS rules through the MCP server's eight rule tools (`list_rules`, `get_rule`, `upsert_rule`, `patch_rule_css`, `toggle_rule`, `delete_rule`, `revert_rule`, `preview_rule`), inspects the page and captures images with four browser tools (`list_tabs`, `inspect_dom`, `get_computed_styles`, `capture_screenshot`); the server persists rules to disk and broadcasts them; the extension applies matching rules to pages, including offline.
 
-- **Primary user surface**: the extension injecting `<style data-redesign-id>` tags into matching pages, plus the Slice 4 floating control on eligible pages, the toolbar Popup (connection status, reconnect, origin and per-rule switches, Side Panel opening), and the Side Panel rule manager (grouped list with active-tab highlight, create/edit with a live CSS preview, save with revisions, connected-only Restore and Undo, and delete tombstones).
+- **Primary user surface**: the extension injecting `<style data-restyle-id>` tags into matching pages, plus the Slice 4 floating control on eligible pages, the toolbar Popup (connection status, reconnect, origin and per-rule switches, Side Panel opening), and the Side Panel rule manager (grouped list with active-tab highlight, create/edit with a live CSS preview, save with revisions, connected-only Restore and Undo, and delete tombstones).
 - **Companion surface**: the MCP server CLI (`node packages/mcp-server/dist/index.js --data-dir <dir>`), stdio MCP transport.
 - Browser tools answer only while exactly one extension is connected to the leader. They resolve a numeric Chrome `tabId` (or the active tab in the last-focused normal window), inspect or capture that tab, and never fall back to another tab.
 - The extension hardwires `ws://127.0.0.1:43120/ws`; the bridge binds `127.0.0.1:43120` (HTTP `/rpc`, WS `/ws` and `/follower`). No port flag exists.
@@ -22,26 +22,26 @@ Run everything from the repository root. Long-lived pieces must outlive the shel
 npm run build   # once per checkout; writes packages/extension/dist and packages/mcp-server/dist
 ```
 
-1. **Doctor** (read-only): `node .agents/skills/verify-redesign-anything/scripts/doctor.mjs` — must print `"verdict": "ready to drive"`.
-2. **Leader MCP server** (background task): `node .agents/skills/verify-redesign-anything/scripts/server.mjs start` — ready when it prints `"role": "leader"`; it waits for the server's own `Redesign Anything MCP server storage:` line on stderr. The data dir defaults to `%TEMP%\redesign-verify-<runId>\data` (always disposable).
-3. **Fixture page server** (background task): `node .agents/skills/verify-redesign-anything/scripts/fixture-server.mjs start` — ready when it prints ok with `port: 43121`. Content scripts only match `http`/`https`, so never try `file://` pages.
-4. **Chrome with the extension** (background task): `node .agents/skills/verify-redesign-anything/scripts/drive-extension.mjs launch` — ready when it prints a `debugPort`; it waits for the DevTools endpoint. Headless Chromium with the unpacked extension from `packages/extension/dist` and a fresh profile.
+1. **Doctor** (read-only): `node .agents/skills/verify-restyle-anything/scripts/doctor.mjs` — must print `"verdict": "ready to drive"`.
+2. **Leader MCP server** (background task): `node .agents/skills/verify-restyle-anything/scripts/server.mjs start` — ready when it prints `"role": "leader"`; it waits for the server's own `Restyle Anything MCP server storage:` line on stderr. The data dir defaults to `%TEMP%\restyle-verify-<runId>\data` (always disposable).
+3. **Fixture page server** (background task): `node .agents/skills/verify-restyle-anything/scripts/fixture-server.mjs start` — ready when it prints ok with `port: 43121`. Content scripts only match `http`/`https`, so never try `file://` pages.
+4. **Chrome with the extension** (background task): `node .agents/skills/verify-restyle-anything/scripts/drive-extension.mjs launch` — ready when it prints a `debugPort`; it waits for the DevTools endpoint. Headless Chromium with the unpacked extension from `packages/extension/dist` and a fresh profile.
 
 Ready means all four are true: doctor green (rerun after launch; it recognizes the skill's recorded leader and fixture), `server.mjs status` shows `bridgePortOwner` equal to the leader PID, the fixture URL answers, and `drive-extension.mjs targets` lists the extension's `service-worker-loader.js` target. For browser tools, also run `drive-extension.mjs tabs`: every fixture tab needs a `cdpTargetId`, and exactly one extension must be connected.
 
-**Chrome binary trap**: branded Google Chrome ignores `--load-extension` since v137 — the launch "succeeds" but no extension loads and probes find no style tags. The helper prefers Playwright's cached Chromium (`%LOCALAPPDATA%\ms-playwright\chromium-*\chrome-win*\chrome.exe`); override with `REDESIGN_VERIFY_CHROME`. If only branded Chrome exists, extension verification is impossible — report it, do not fake it.
+**Chrome binary trap**: branded Google Chrome ignores `--load-extension` since v137 — the launch "succeeds" but no extension loads and probes find no style tags. The helper prefers Playwright's cached Chromium (`%LOCALAPPDATA%\ms-playwright\chromium-*\chrome-win*\chrome.exe`); override with `RESTYLE_VERIFY_CHROME`. If only branded Chrome exists, extension verification is impossible — report it, do not fake it.
 
-**Teardown** is `drive-extension.mjs stop`, `fixture-server.mjs stop`, `server.mjs stop`, then delete `%TEMP%\redesign-verify-<runId>`. See Cleanup below.
+**Teardown** is `drive-extension.mjs stop`, `fixture-server.mjs stop`, `server.mjs stop`, then delete `%TEMP%\restyle-verify-<runId>`. See Cleanup below.
 
 ## Doctor
 
 Run first whenever anything looks off:
 
 ```powershell
-node .agents/skills/verify-redesign-anything/scripts/doctor.mjs
+node .agents/skills/verify-restyle-anything/scripts/doctor.mjs
 ```
 
-It answers: are the builds present, who owns port 43120 (our leader / another Redesign Anything session / unknown), is the skill's recorded leader alive, is port 43121 free or owned by this skill's recorded fixture, and which Chrome binary would be used. Exit code 0 = worth driving. The doctor is read-only and does not open either UI surface: a green doctor followed by a typed `popup_open_failed`/`unsupported_browser` still means the Popup path is unverified.
+It answers: are the builds present, who owns port 43120 (our leader / another Restyle Anything session / unknown), is the skill's recorded leader alive, is port 43121 free or owned by this skill's recorded fixture, and which Chrome binary would be used. Exit code 0 = worth driving. The doctor is read-only and does not open either UI surface: a green doctor followed by a typed `popup_open_failed`/`unsupported_browser` still means the Popup path is unverified.
 
 
 **Port 43120 is shared with the user's real usage.** If the port is owned by a process this skill did not start, the doctor blocks and names the PID and command line. Do not kill it and do not drive through it: that leader owns its own data directory, so rule calls from this run would mutate the wrong store and hot-reload rules into the user's browser. Ask the user.
@@ -53,7 +53,7 @@ It answers: are the builds present, who owns port 43120 (our leader / another Re
 All helpers are dependency-free Node scripts in `scripts/`. `node <helper> --help`-style usage errors print the synopsis.
 
 - **MCP tool calls**: `scripts/mcp-call.mjs --data-dir <dir> [--args-file <json>] [--out <file>] [--image-out <dir-or-file.png>] <tool>` — spawns the built server binary (follower when the leader owns the port, forwarding over `/rpc`; standalone leader otherwise), performs the MCP handshake, calls one tool, prints JSON, exits 0/1 by tool success. Put complex arguments in a JSON file and pass it with `--args-file` (shell quoting on Windows eats inline JSON; the file may carry a BOM, which is stripped). Ready-made payloads live in `payloads/`. Image-returning tools (`capture_screenshot`) must use `--image-out`: the PNG is decoded into `evidence/<runId>/` (or the given path), and both the console summary and `--out` JSON replace base64 with `{mimeType, bytes, savedTo}`.
-- **Page checks**: `scripts/drive-extension.mjs open --url <url>` returns a `targetId`; `probe --target <id> [--out <file>]` reads the injected `<style data-redesign-id>` tags, the computed color of `[data-probe]`, and the zero-FOUC localStorage cache (`__redesign_anything_cache__`); `eval --target <id> --expression '<js>'` (or `--expression-file <path>`) runs arbitrary page JS (or service-worker JS — service workers appear in `targets` output); `reload`, `screenshot --file`, `targets`, `stop`.
+- **Page checks**: `scripts/drive-extension.mjs open --url <url>` returns a `targetId`; `probe --target <id> [--out <file>]` reads the injected `<style data-restyle-id>` tags, the computed color of `[data-probe]`, and the zero-FOUC localStorage cache (`__restyle_anything_cache__`); `eval --target <id> --expression '<js>'` (or `--expression-file <path>`) runs arbitrary page JS (or service-worker JS — service workers appear in `targets` output); `reload`, `screenshot --file`, `targets`, `stop`.
 - **Floating-control checks**: `widget --target <id> [--out <file>]` pierces the control's open shadow root (`host.shadowRoot`) and reports presence, controls, geometry, stacking, capture state, and a hit test. `ax --target <id> [--role r] [--name n] [--contains] [--limit n] [--out <file>]` lists accessible nodes with role, name, `checked`, and `disabled`; `--contains` turns the `--name` match into a substring match. `click --target <id> --role <role> [--name <name>] [--contains] [--index n]` and `drag --target <id> --role <role> [--name <name>] [--contains] (--to-corner <corner> | --to x,y | --dx n --dy n) [--steps n]` locate by accessibility data and dispatch real CDP pointer events; both refuse disabled targets, resolve a pointer-receiving point inside shadow roots (`pointVia`), and `drag` reports `movedPx` against the control's 4 px threshold. Bring the page to the front (`activate`) before pointer work.
 - **Toolbar Popup checks**: `popup [--target <fixtureTargetId>] [--timeout <ms>] [--out <file>]` calls the REAL `chrome.action.openPopup()` inside the extension service worker, polls for the action-surface CDP target by extension ID, and reports `popupTargetId`, `popupUrl`, `extensionOwnedTarget`, and `chromeTabDelta`. `extension-target --surface popup|sidepanel [--wait <ms>] [--allow-missing] [--out <file>]` discovers either built surface; `close --target <id>` dismisses a surface. A refusal is a typed JSON error (`unsupported_browser`, `popup_open_failed`, `popup_target_not_found`, `surface_target_not_found`), never a silent fallback — an extension HTML tab is not the toolbar Popup.
 - **Side Panel checks**: open the panel from the Popup's **Open in Side Panel** action, take `<panelTarget>` from `extension-target --surface sidepanel`, and drive it with `ax`, `click`, `eval`, and `screenshot` like any CDP target. Its form fields are React-controlled: set a value through the prototype setter and dispatch an `input` event (a `change` event for a `select`); assigning `element.value` is ignored. Read `chrome.storage.local` from the panel target for rule, preview, and pause state.
@@ -62,13 +62,13 @@ All helpers are dependency-free Node scripts in `scripts/`. `node <helper> --hel
 - **Server lifecycle**: `scripts/server.mjs start|stop|status`. `status` is the liveness oracle: `bridgePortOwner` must equal `state.leader.pid` before any live-sync step.
 - **Fixture lifecycle**: `scripts/fixture-server.mjs start|stop|status`.
 
-Prefer stable handles: the fixture page's `data-probe` / `data-probe-para` attributes and `[data-redesign-id]` style tags over positions; rule ids returned by tool calls over names; numeric Chrome tab ids from `list_tabs` over CDP target indexes, but always map them with `tabs` before driving a specific page.
+Prefer stable handles: the fixture page's `data-probe` / `data-probe-para` attributes and `[data-restyle-id]` style tags over positions; rule ids returned by tool calls over names; numeric Chrome tab ids from `list_tabs` over CDP target indexes, but always map them with `tabs` before driving a specific page.
 
-`drive-extension.mjs screenshot` captures through CDP directly. It does not prove the MCP `capture_screenshot` tool: no quota gate, no temporary activation, no redesign suppression. Use it only as an independent page reference next to MCP images. It needs the target in front like any CDP screenshot and does not bring it there itself: run `activate --tab <chromeTabId>` first.
+`drive-extension.mjs screenshot` captures through CDP directly. It does not prove the MCP `capture_screenshot` tool: no quota gate, no temporary activation, no restyle suppression. Use it only as an independent page reference next to MCP images. It needs the target in front like any CDP screenshot and does not bring it there itself: run `activate --tab <chromeTabId>` first.
 
 ## Evidence
 
-Write everything into `.agents/skills/verify-redesign-anything/evidence/<runId>/` (the run id is printed by `server.mjs start`; the helpers' `--out` flags write there directly).
+Write everything into `.agents/skills/verify-restyle-anything/evidence/<runId>/` (the run id is printed by `server.mjs start`; the helpers' `--out` flags write there directly).
 
 Proof standards:
 
@@ -86,10 +86,10 @@ Proof standards:
 ## Cleanup
 
 ```powershell
-node .agents/skills/verify-redesign-anything/scripts/drive-extension.mjs stop
-node .agents/skills/verify-redesign-anything/scripts/fixture-server.mjs stop
-node .agents/skills/verify-redesign-anything/scripts/server.mjs stop
-Remove-Item -Recurse -Force $env:TEMP\redesign-verify-<runId>
+node .agents/skills/verify-restyle-anything/scripts/drive-extension.mjs stop
+node .agents/skills/verify-restyle-anything/scripts/fixture-server.mjs stop
+node .agents/skills/verify-restyle-anything/scripts/server.mjs stop
+Remove-Item -Recurse -Force $env:TEMP\restyle-verify-<runId>
 ```
 
 Each stop kills only the PID this skill recorded in `state.json` — never kill by process name, and never kill an unknown port-43120 owner (see Doctor). Chrome's profile directory is removed with the browser. Evidence files under `evidence/` are never touched by cleanup. If a run fails midway, still run all three stop commands so broken attempts do not strand processes or ports. `server.mjs stop` also clears the recorded run id once no fixture or Chrome entry remains, so the next run gets a fresh evidence directory; a mid-run leader restart keeps it.

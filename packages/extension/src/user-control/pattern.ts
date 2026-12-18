@@ -6,10 +6,7 @@
  * saved with a pattern that the injector cannot compile. The check mirrors the
  * matcher's compile step for each pattern type.
  */
-import {
-	globToRegExpSource,
-	type PatternType,
-} from "@redesign-anything/shared";
+import { globToRegExpSource, type PatternType } from "@restyle-anything/shared";
 
 /** The subset of a `URLPattern` constructor the validity check needs. */
 interface UrlPatternConstructorLike {

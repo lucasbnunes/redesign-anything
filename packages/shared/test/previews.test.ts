@@ -1,7 +1,7 @@
 import {
 	CssPreviewEntrySchema,
 	CssPreviewsRecordSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { describe, expect, it } from "vitest";
 
 /** A complete, valid preview entry used as the base for malformed variants. */

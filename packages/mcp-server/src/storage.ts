@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { RuleRevision, StyleRule } from "@redesign-anything/shared";
+import type { RuleRevision, StyleRule } from "@restyle-anything/shared";
 import {
 	MAX_RULE_REVISIONS,
 	normalizeCssNewlines,
 	StyleRuleSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	appendRuleRevision,
 	createRuleRevision,

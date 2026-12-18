@@ -14,7 +14,7 @@ import {
 	matchesUrl,
 	type PatternType,
 	type StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import type {
 	SidePanelChromeAdapter,
 	SidePanelChromeSnapshot,

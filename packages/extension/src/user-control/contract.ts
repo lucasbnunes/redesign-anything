@@ -11,7 +11,7 @@
  * a known operation, and strict parameters. Every response is a bounded
  * success or a bounded structured error.
  */
-import { PatternTypeSchema, StyleRuleSchema } from "@redesign-anything/shared";
+import { PatternTypeSchema, StyleRuleSchema } from "@restyle-anything/shared";
 import { z } from "zod";
 import { USER_CONTROL_ERROR_CODES } from "./errors";
 
@@ -19,11 +19,11 @@ export { USER_CONTROL_ERROR_CODES };
 
 /** The message type the user-control senders send to the background. */
 export const USER_CONTROL_MESSAGE_TYPE =
-	"redesign-anything:user-control-request";
+	"restyle-anything:user-control-request";
 
 /** The message type the background sends back. */
 export const USER_CONTROL_RESPONSE_TYPE =
-	"redesign-anything:user-control-response";
+	"restyle-anything:user-control-response";
 
 /**
  * The longest error message a response may carry.

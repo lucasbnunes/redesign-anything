@@ -1,11 +1,11 @@
 import type {
 	GetComputedStylesResult,
 	InspectDomResult,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	GetComputedStylesParamsSchema,
 	InspectDomParamsSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { z } from "zod";
 import type {
 	CaptureSuppressionToken,
@@ -25,10 +25,10 @@ import {
 } from "./inspector";
 
 /** The message type the background sends to a content script. */
-export const CONTENT_MESSAGE_TYPE = "redesign-anything:content-request";
+export const CONTENT_MESSAGE_TYPE = "restyle-anything:content-request";
 
 /** The message type a content script sends back. */
-export const CONTENT_RESPONSE_TYPE = "redesign-anything:content-response";
+export const CONTENT_RESPONSE_TYPE = "restyle-anything:content-response";
 
 /**
  * The upper bound on any content request, including read failures.
@@ -88,7 +88,7 @@ export type ContentResponseMessage =
 /** Parameters for `capture_prepare`. */
 export const CapturePrepareParamsSchema = z
 	.object({
-		disableRedesign: z.boolean().default(false),
+		disableRestyle: z.boolean().default(false),
 	})
 	.strict();
 
@@ -111,7 +111,7 @@ export type CaptureRestoreParams = z.infer<typeof CaptureRestoreParamsSchema>;
 /** The result of `capture_prepare`. */
 export interface CapturePrepareResult {
 	prepared: true;
-	/** Whether redesign presentation is suppressed for this capture. */
+	/** Whether restyle presentation is suppressed for this capture. */
 	suppressed: boolean;
 }
 
@@ -331,7 +331,7 @@ interface ActiveCapture {
  *
  * - `inspect_dom` serializes a selector-scoped DOM tree.
  * - `get_computed_styles` reads computed, inline, and geometry data.
- * - `capture_prepare` hides the widget, optionally suppresses redesign
+ * - `capture_prepare` hides the widget, optionally suppresses restyle
  *   presentation, waits for two sequential animation frames, and only then
  *   acknowledges.
  * - `capture_restore` releases the state owned by that specific prepare.
@@ -373,7 +373,7 @@ export function startContentMessageListener(
 			);
 		}
 
-		const token = params.disableRedesign
+		const token = params.disableRestyle
 			? options.injector.beginCaptureSuppression()
 			: undefined;
 		const capture: ActiveCapture = { prepareRequestId: requestId, token };

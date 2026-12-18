@@ -17,7 +17,7 @@
 import { Button } from "@heroui/react/button";
 import { Spinner } from "@heroui/react/spinner";
 import { Switch } from "@heroui/react/switch";
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
 	useCallback,
@@ -677,7 +677,7 @@ export default function App({
 					/>
 					<div className="min-w-0">
 						<h1 className="text-base font-medium leading-tight">
-							Redesign Anything
+							Restyle Anything
 						</h1>
 						<p className="mt-0.5 text-xs text-muted">Rule manager</p>
 					</div>

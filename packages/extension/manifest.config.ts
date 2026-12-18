@@ -3,7 +3,7 @@ import pkg from "./package.json" with { type: "json" };
 
 export default defineManifest({
 	manifest_version: 3,
-	name: "Redesign Anything",
+	name: "Restyle Anything",
 	description: pkg.description,
 	version: pkg.version,
 	icons: {

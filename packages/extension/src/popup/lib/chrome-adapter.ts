@@ -7,8 +7,8 @@
  * call. All dependencies are structural so component and controller tests run
  * against in-memory fakes instead of the real `chrome` namespace.
  */
-import type { StyleRule } from "@redesign-anything/shared";
-import { StyleRuleSchema } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
+import { StyleRuleSchema } from "@restyle-anything/shared";
 
 /** The extension-storage key that holds every stored rule. */
 export const RULES_STORAGE_KEY = "rules";

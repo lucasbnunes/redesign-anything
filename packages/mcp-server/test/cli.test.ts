@@ -23,26 +23,28 @@ async function temporaryDirectory(prefix: string): Promise<string> {
 }
 
 describe("resolveDataDir", () => {
-	it("uses ~/.redesign-anything by default", async () => {
-		const homeDir = await temporaryDirectory("redesign-home-");
+	it("uses ~/.restyle-anything by default", async () => {
+		const homeDir = await temporaryDirectory("restyle-home-");
+		expect(DEFAULT_DATA_DIR_NAME).toBe(".restyle-anything");
 		expect(resolveDataDir({ argv: [], env: {}, homeDir })).toBe(
-			join(homeDir, DEFAULT_DATA_DIR_NAME),
+			join(homeDir, ".restyle-anything"),
 		);
 	});
 
-	it("uses REDESIGN_DATA_DIR when no flag is supplied", async () => {
-		const envDir = await temporaryDirectory("redesign-env-");
+	it("uses RESTYLE_DATA_DIR when no flag is supplied", async () => {
+		const envDir = await temporaryDirectory("restyle-env-");
+		expect(DATA_DIR_ENV_VAR).toBe("RESTYLE_DATA_DIR");
 		expect(
 			resolveDataDir({
 				argv: [],
-				env: { [DATA_DIR_ENV_VAR]: envDir },
+				env: { RESTYLE_DATA_DIR: envDir },
 				homeDir: "/home/unused",
 			}),
 		).toBe(envDir);
 	});
 
 	it("ignores an empty or whitespace environment value", async () => {
-		const homeDir = await temporaryDirectory("redesign-home-");
+		const homeDir = await temporaryDirectory("restyle-home-");
 		expect(
 			resolveDataDir({
 				argv: [],
@@ -55,7 +57,7 @@ describe("resolveDataDir", () => {
 	it.each([["--data-dir", "value"], ["--data-dir=value"]])(
 		"accepts the %s flag form",
 		async (flag) => {
-			const cliDir = await temporaryDirectory("redesign-cli-");
+			const cliDir = await temporaryDirectory("restyle-cli-");
 			const argv =
 				flag === "--data-dir=value" ? [`--data-dir=${cliDir}`] : [flag, cliDir];
 			expect(resolveDataDir({ argv, env: {}, homeDir: "/home/unused" })).toBe(
@@ -65,8 +67,8 @@ describe("resolveDataDir", () => {
 	);
 
 	it("gives the CLI value precedence over the environment", async () => {
-		const cliDir = await temporaryDirectory("redesign-cli-");
-		const envDir = await temporaryDirectory("redesign-env-");
+		const cliDir = await temporaryDirectory("restyle-cli-");
+		const envDir = await temporaryDirectory("restyle-env-");
 		expect(
 			resolveDataDir({
 				argv: ["--data-dir", cliDir],
@@ -97,7 +99,7 @@ describe("resolveDataDir", () => {
 
 describe("startCli", () => {
 	it("starts storage and the watcher for the selected directory", async () => {
-		const dataDir = await temporaryDirectory("redesign-cli-");
+		const dataDir = await temporaryDirectory("restyle-cli-");
 		const stderr = vi.fn();
 
 		const result = await startCli(
@@ -120,7 +122,7 @@ describe("startCli", () => {
 	});
 
 	it("reports a startup failure with a non-zero exit code", async () => {
-		const parent = await temporaryDirectory("redesign-cli-");
+		const parent = await temporaryDirectory("restyle-cli-");
 		const dataDir = join(parent, "not-a-directory");
 		await writeFile(dataDir, "file", "utf8");
 		const stderr = vi.fn();
@@ -146,7 +148,7 @@ describe("startCli", () => {
 	});
 
 	it("wires committed writes so the watcher creates no extra revision", async () => {
-		const dataDir = await temporaryDirectory("redesign-cli-");
+		const dataDir = await temporaryDirectory("restyle-cli-");
 		const externalEdits = vi.fn();
 		const result = await startCli(
 			["--data-dir", dataDir],

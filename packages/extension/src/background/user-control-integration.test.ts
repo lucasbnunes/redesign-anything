@@ -11,7 +11,7 @@ import {
 	createRuleSummary,
 	PROTOCOL_VERSION,
 	type StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	USER_CONTROL_MESSAGE_TYPE,
@@ -552,7 +552,7 @@ describe("user-control request type isolation", () => {
 
 		let responded = false;
 		env.chrome.messageEvent.emit(
-			{ type: "redesign-anything:content-request", requestId: "x" },
+			{ type: "restyle-anything:content-request", requestId: "x" },
 			popupSender,
 			() => {
 				responded = true;

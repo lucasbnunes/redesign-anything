@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionMessage, StyleRule } from "@redesign-anything/shared";
+import type { ExtensionMessage, StyleRule } from "@restyle-anything/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import type { RuleApplication } from "../src/application.js";
@@ -460,7 +460,7 @@ describe("loopback bridge", () => {
 
 describe("non-EADDRINUSE bind failures", () => {
 	it("stay fatal instead of selecting follower mode", async () => {
-		const dataDir = await mkdtemp(join(tmpdir(), "redesign-bridge-"));
+		const dataDir = await mkdtemp(join(tmpdir(), "restyle-bridge-"));
 		try {
 			await expect(
 				startRuleServer({ dataDir, port: 70_000 }),

@@ -1,9 +1,9 @@
 {
-	"name": "@redesign-anything/shared",
+	"name": "@restyle-anything/shared",
 	"version": "0.2.2",
 	"private": true,
 	"type": "module",
-	"description": "Shared rule types, matching, and cascade ordering for Redesign Anything.",
+	"description": "Shared rule types, matching, and cascade ordering for Restyle Anything.",
 	"scripts": {
 		"build": "tsc -b",
 		"check": "biome check --write .",

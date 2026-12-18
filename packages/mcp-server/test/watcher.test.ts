@@ -1,6 +1,6 @@
 import { mkdir, open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withCssRevision } from "../src/revisions.js";
 import {
@@ -49,7 +49,7 @@ async function startWatcher(options: {
 
 describe("StylesheetWatcher", () => {
 	it("reports one genuine external edit with normalized content", async () => {
-		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const stylesDir = await temporaryDirectory("restyle-watch-");
 		const rule = createTestRule();
 		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
 		await writeFile(stylesheet, rule.css, "utf8");
@@ -72,7 +72,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("ignores an event whose content equals the in-memory rule", async () => {
-		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const stylesDir = await temporaryDirectory("restyle-watch-");
 		const rule = createTestRule();
 		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
 		await writeFile(stylesheet, rule.css, "utf8");
@@ -91,7 +91,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("collapses duplicate events into one callback", async () => {
-		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const stylesDir = await temporaryDirectory("restyle-watch-");
 		const rule = createTestRule();
 		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
 		await writeFile(stylesheet, rule.css, "utf8");
@@ -117,7 +117,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("does not report an edit while a rewrite is held mid-write, then commits the final content once", async () => {
-		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const stylesDir = await temporaryDirectory("restyle-watch-");
 		const rule = createTestRule();
 		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
 		await writeFile(stylesheet, rule.css, "utf8");
@@ -151,7 +151,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("suppresses internal storage commits and still reports later external edits", async () => {
-		const dataDir = await temporaryDirectory("redesign-watch-");
+		const dataDir = await temporaryDirectory("restyle-watch-");
 		const storage = await RuleStorage.open({ dataDir });
 		const rule = createTestRule();
 		const added = await storage.applyMutation((rules) => {
@@ -203,7 +203,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("suppresses an internal commit whose tail stalls past the watcher settle", async () => {
-		const dataDir = await temporaryDirectory("redesign-watch-");
+		const dataDir = await temporaryDirectory("restyle-watch-");
 		const rule = createTestRule();
 		let stallCommitTail = false;
 		const fileSystem: RuleStorageFileSystem = {
@@ -263,7 +263,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("reports a genuine external edit after a failed internal commit", async () => {
-		const dataDir = await temporaryDirectory("redesign-watch-");
+		const dataDir = await temporaryDirectory("restyle-watch-");
 		const rule = createTestRule();
 		let failIndex = false;
 		const fileSystem: RuleStorageFileSystem = {
@@ -319,7 +319,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("does not report a repair write that matches the committed content", async () => {
-		const dataDir = await temporaryDirectory("redesign-watch-");
+		const dataDir = await temporaryDirectory("restyle-watch-");
 		const storage = await RuleStorage.open({ dataDir });
 		const rule = createTestRule();
 		await storage.applyMutation((rules) => {
@@ -343,7 +343,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("commits a genuine edit as exactly one version and one broadcast", async () => {
-		const dataDir = await temporaryDirectory("redesign-watch-");
+		const dataDir = await temporaryDirectory("restyle-watch-");
 		const storage = await RuleStorage.open({ dataDir });
 		const rule = createTestRule();
 		await storage.applyMutation((rules) => {
@@ -406,7 +406,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("reports an external stylesheet deletion once", async () => {
-		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const stylesDir = await temporaryDirectory("restyle-watch-");
 		const rule = createTestRule();
 		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
 		await writeFile(stylesheet, rule.css, "utf8");
@@ -430,7 +430,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("ignores an expected internal stylesheet deletion", async () => {
-		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const stylesDir = await temporaryDirectory("restyle-watch-");
 		const rule = createTestRule();
 		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
 		await writeFile(stylesheet, rule.css, "utf8");
@@ -451,7 +451,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("ignores stylesheets for unknown rule IDs", async () => {
-		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const stylesDir = await temporaryDirectory("restyle-watch-");
 		await mkdir(stylesDir, { recursive: true });
 
 		const onExternalEdit = vi.fn();
@@ -468,7 +468,7 @@ describe("StylesheetWatcher", () => {
 	});
 
 	it("stops cleanly while a write-finish stability poll is pending", async () => {
-		const stylesDir = await temporaryDirectory("redesign-watch-");
+		const stylesDir = await temporaryDirectory("restyle-watch-");
 		const rule = createTestRule();
 		const stylesheet = join(stylesDir, `${encodeRuleId(rule.id)}.css`);
 		await writeFile(stylesheet, rule.css, "utf8");

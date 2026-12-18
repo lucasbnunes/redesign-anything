@@ -19,7 +19,7 @@ export default defineConfig({
 		crx({ manifest }),
 		zip({
 			outDir: "release",
-			outFileName: `redesign-anything-chrome-extension-${pkg.version}.zip`,
+			outFileName: `restyle-anything-chrome-extension-${pkg.version}.zip`,
 		}),
 	],
 	server: {

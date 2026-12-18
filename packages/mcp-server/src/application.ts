@@ -13,7 +13,7 @@ import type {
 	RpcResponse,
 	RuleSummary,
 	StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	CaptureScreenshotParamsSchema,
 	GetComputedStylesParamsSchema,
@@ -27,7 +27,7 @@ import {
 	RpcResponseSchema,
 	RuleSummarySchema,
 	StyleRuleSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import { z } from "zod";
 import {
 	BROWSER_BROKER_ERROR_CODES,

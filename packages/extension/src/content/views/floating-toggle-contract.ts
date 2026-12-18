@@ -15,7 +15,7 @@ import type { UserControlClient } from "../../user-control";
  * The lifecycle uses it as the single stable probe for the mounted control.
  */
 export const FLOATING_TOGGLE_HOST_ATTRIBUTE =
-	"data-redesign-anything-floating-toggle";
+	"data-restyle-anything-floating-toggle";
 
 /** A selector for the extension-owned host element. */
 export const FLOATING_TOGGLE_HOST_SELECTOR = `[${FLOATING_TOGGLE_HOST_ATTRIBUTE}]`;

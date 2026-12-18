@@ -4,7 +4,7 @@
  * Only a process that won the bridge election opens these resources, so a
  * follower never loads or repairs rule disk state on its own.
  */
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import {
 	createLeaderApplication,
 	type RuleApplication,

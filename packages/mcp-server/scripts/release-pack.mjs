@@ -2,7 +2,7 @@
  * Release packaging for the MCP server.
  *
  * Produces a self-contained `index.js` (every dependency bundled, Node
- * builtins external) and zips it as `redesign-anything-mcp-<version>.zip` so
+ * builtins external) and zips it as `restyle-anything-mcp-<version>.zip` so
  * consumers can unzip and run `node index.js` without an install step.
  *
  * Before zipping, the bundle is started in an isolated directory and must
@@ -22,10 +22,10 @@ const packageJson = JSON.parse(
 	await readFile(join(packageRoot, "package.json"), "utf8"),
 );
 const releaseDir = join(packageRoot, "release");
-const zipName = `redesign-anything-mcp-${packageJson.version}.zip`;
+const zipName = `restyle-anything-mcp-${packageJson.version}.zip`;
 
-const stagingDir = await mkdtemp(join(tmpdir(), "redesign-anything-mcp-pack-"));
-const dataDir = await mkdtemp(join(tmpdir(), "redesign-anything-mcp-data-"));
+const stagingDir = await mkdtemp(join(tmpdir(), "restyle-anything-mcp-pack-"));
+const dataDir = await mkdtemp(join(tmpdir(), "restyle-anything-mcp-data-"));
 const bundlePath = join(stagingDir, "index.js");
 
 try {
@@ -170,7 +170,7 @@ async function verifyBundle(entryPath) {
 							);
 							return;
 						}
-						if (message.result?.serverInfo?.name !== "redesign-anything") {
+						if (message.result?.serverInfo?.name !== "restyle-anything") {
 							settle(
 								rejectResult,
 								new Error(

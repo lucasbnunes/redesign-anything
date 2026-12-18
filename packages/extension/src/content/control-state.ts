@@ -1,5 +1,5 @@
 /** The event that publishes the floating control's current state. */
-export const CONTROL_STATE_EVENT = "redesign-anything:control-state";
+export const CONTROL_STATE_EVENT = "restyle-anything:control-state";
 
 /**
  * The event that asks the injector entry to publish its current state again.
@@ -9,7 +9,7 @@ export const CONTROL_STATE_EVENT = "redesign-anything:control-state";
  * and the UI entry's subscription.
  */
 export const CONTROL_STATE_REQUEST_EVENT =
-	"redesign-anything:control-state-request";
+	"restyle-anything:control-state-request";
 
 /**
  * The only data the bridge carries.

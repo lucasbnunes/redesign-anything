@@ -362,13 +362,13 @@ export type GetComputedStylesParams = z.infer<
 /**
  * Parameters for `capture_screenshot`.
  *
- * `disableRedesign` defaults to `false`, which keeps injected redesign
+ * `disableRestyle` defaults to `false`, which keeps injected restyle
  * presentation in the image.
  */
 export const CaptureScreenshotParamsSchema = z
 	.object({
 		tabId: TabIdSchema.optional(),
-		disableRedesign: z.boolean().default(false),
+		disableRestyle: z.boolean().default(false),
 	})
 	.strict();
 

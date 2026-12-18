@@ -1,16 +1,16 @@
 {
-	"name": "redesign-anything-extension",
+	"name": "restyle-anything-extension",
 	"type": "module",
 	"version": "0.2.2",
 	"private": true,
-	"description": "Redesign Anything monorepo: Chrome MV3 extension and MCP server.",
+	"description": "Restyle Anything monorepo: Chrome MV3 extension and MCP server.",
 	"workspaces": [
 		"packages/*"
 	],
 	"scripts": {
-		"dev": "npm run dev --workspace @redesign-anything/extension",
+		"dev": "npm run dev --workspace @restyle-anything/extension",
 		"build": "npm run build --workspaces --if-present",
-		"preview": "npm run preview --workspace @redesign-anything/extension",
+		"preview": "npm run preview --workspace @restyle-anything/extension",
 		"check": "npm run check --workspaces --if-present",
 		"typecheck": "npm run typecheck --workspaces --if-present",
 		"test": "npm run test --workspaces --if-present"

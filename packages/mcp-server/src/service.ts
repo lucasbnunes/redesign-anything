@@ -5,13 +5,13 @@ import type {
 	PatternType,
 	RuleSummary,
 	StyleRule,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	applyCssPatch,
 	createRuleSummary,
 	matchesUrl,
 	normalizeCssNewlines,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import {
 	createRuleRevision,
 	nextRuleTimestamp,

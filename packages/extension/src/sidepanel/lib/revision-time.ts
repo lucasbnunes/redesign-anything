@@ -8,7 +8,7 @@
  * converting from UTC. Callers may pin both values; the unit tests do, which
  * keeps their expectations independent of the machine running them.
  */
-import type { RuleRevision } from "@redesign-anything/shared";
+import type { RuleRevision } from "@restyle-anything/shared";
 
 /** Explicit locale and timezone overrides for {@link formatRevisionTimestamp}. */
 export interface RevisionTimeOptions {

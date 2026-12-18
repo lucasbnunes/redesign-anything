@@ -8,7 +8,7 @@
 
 import { StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import { act, createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";

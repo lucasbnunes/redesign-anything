@@ -5,7 +5,7 @@
  * consumes. They store no Chrome API and no DOM, so adapter, controller, and
  * component tests exercise the same code the built panel runs.
  */
-import type { StyleRule } from "@redesign-anything/shared";
+import type { StyleRule } from "@restyle-anything/shared";
 import {
 	USER_CONTROL_RESPONSE_TYPE,
 	type UserControlClient,

@@ -10,7 +10,7 @@ import {
 	InspectDomParamsSchema,
 	ListTabsParamsSchema,
 	PreviewRuleParamsSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import type { RuleApplication } from "./application.js";
 import {
 	ListRulesParamsSchema,
@@ -26,7 +26,7 @@ import {
  * MCP server identity reported during initialization.
  */
 export const MCP_SERVER_INFO: Implementation = {
-	name: "redesign-anything",
+	name: "restyle-anything",
 	version: "0.1.0",
 };
 
@@ -260,7 +260,7 @@ export function createRuleMcpServer(
 		"capture_screenshot",
 		{
 			description:
-				"Capture the visible area of a tab as a PNG image. Set disableRedesign to true to hide injected redesign presentation in the image.",
+				"Capture the visible area of a tab as a PNG image. Set disableRestyle to true to hide injected restyle presentation in the image.",
 			inputSchema: CaptureScreenshotParamsSchema,
 		},
 		async (input) => {

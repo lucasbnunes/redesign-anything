@@ -12,7 +12,7 @@ import {
 	CssPreviewsRecordSchema,
 	type StyleRule,
 	StyleRuleSchema,
-} from "@redesign-anything/shared";
+} from "@restyle-anything/shared";
 import type { ChromeLike } from "./types";
 
 /** The extension-storage key that holds every stored rule. */
